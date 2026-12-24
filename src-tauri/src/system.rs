@@ -1,10 +1,32 @@
-use std::time::Instant;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use sysinfo::{Disks, Networks, ProcessesToUpdate, System};
 
+use crate::admin::is_elevated;
 use crate::models::*;
 
-pub struct Monitor {
+pub struct MonitorService {
+    inner: Arc<Inner>,
+}
+
+struct Inner {
+    shared: Mutex<Shared>,
+    active: AtomicBool,
+    interval_ms: AtomicU64,
+    signal: Mutex<()>,
+    condvar: Condvar,
+}
+
+#[derive(Default)]
+struct Shared {
+    stats: Option<SystemStats>,
+    processes: Vec<ProcessInfo>,
+}
+
+struct Monitor {
     sys: System,
     disks: Disks,
     networks: Networks,
@@ -18,7 +40,7 @@ fn round1(v: f32) -> f32 {
 }
 
 impl Monitor {
-    pub fn new() -> Self {
+    fn new() -> Self {
         let mut sys = System::new();
         sys.refresh_cpu_usage();
         sys.refresh_memory();
@@ -34,7 +56,7 @@ impl Monitor {
         }
     }
 
-    pub fn snapshot(&mut self) -> SystemStats {
+    fn sample(&mut self) -> (SystemStats, Vec<ProcessInfo>) {
         self.sys.refresh_cpu_usage();
         self.sys.refresh_memory();
         self.disks.refresh(true);
@@ -124,26 +146,7 @@ impl Monitor {
             total_transmitted: total_tx,
         };
 
-        SystemStats {
-            cpu,
-            memory,
-            disks,
-            gpus: self.gpus.clone(),
-            network,
-            uptime_secs: System::uptime(),
-            hostname: System::host_name().unwrap_or_default(),
-            os_name: System::long_os_version()
-                .or_else(System::name)
-                .unwrap_or_else(|| "Windows".to_string()),
-            os_version: System::os_version().unwrap_or_default(),
-            process_count: self.sys.processes().len(),
-            is_admin: self.is_admin,
-        }
-    }
-
-    pub fn top_processes(&mut self, limit: usize) -> Vec<ProcessInfo> {
-        self.sys.refresh_processes(ProcessesToUpdate::All, true);
-        let mut list: Vec<ProcessInfo> = self
+        let processes: Vec<ProcessInfo> = self
             .sys
             .processes()
             .values()
@@ -158,6 +161,69 @@ impl Monitor {
                     .unwrap_or_default(),
             })
             .collect();
+
+        let stats = SystemStats {
+            cpu,
+            memory,
+            disks,
+            gpus: self.gpus.clone(),
+            network,
+            uptime_secs: System::uptime(),
+            hostname: System::host_name().unwrap_or_default(),
+            os_name: System::long_os_version()
+                .or_else(System::name)
+                .unwrap_or_else(|| "Windows".to_string()),
+            os_version: System::os_version().unwrap_or_default(),
+            process_count: self.sys.processes().len(),
+            is_admin: self.is_admin,
+        };
+        (stats, processes)
+    }
+}
+
+impl MonitorService {
+    pub fn new() -> Self {
+        let inner = Arc::new(Inner {
+            shared: Mutex::new(Shared::default()),
+            active: AtomicBool::new(false),
+            interval_ms: AtomicU64::new(2000),
+            signal: Mutex::new(()),
+            condvar: Condvar::new(),
+        });
+        let thread_inner = inner.clone();
+        let _ = thread::Builder::new()
+            .name("pc-cleaner-monitor".into())
+            .spawn(move || monitor_loop(thread_inner));
+        Self { inner }
+    }
+
+    pub fn set_active(&self, active: bool) {
+        self.inner.active.store(active, Ordering::Relaxed);
+        let _guard = self.inner.signal.lock();
+        self.inner.condvar.notify_all();
+    }
+
+    pub fn set_interval_ms(&self, ms: u64) {
+        self.inner
+            .interval_ms
+            .store(ms.clamp(500, 10_000), Ordering::Relaxed);
+    }
+
+    pub fn snapshot(&self) -> Option<SystemStats> {
+        self.inner
+            .shared
+            .lock()
+            .ok()
+            .and_then(|s| s.stats.clone())
+    }
+
+    pub fn processes(&self, limit: usize) -> Vec<ProcessInfo> {
+        let mut list = self
+            .inner
+            .shared
+            .lock()
+            .map(|s| s.processes.clone())
+            .unwrap_or_default();
         list.sort_by(|a, b| {
             b.cpu
                 .partial_cmp(&a.cpu)
@@ -166,6 +232,61 @@ impl Monitor {
         });
         list.truncate(limit);
         list
+    }
+}
+
+fn monitor_loop(inner: Arc<Inner>) {
+    let mut monitor: Option<Monitor> = None;
+    loop {
+        {
+            let mut guard = match inner.signal.lock() {
+                Ok(g) => g,
+                Err(_) => return,
+            };
+            while !inner.active.load(Ordering::Relaxed) {
+                let (g, _) = match inner.condvar.wait_timeout(guard, Duration::from_secs(1)) {
+                    Ok(v) => v,
+                    Err(_) => return,
+                };
+                guard = g;
+            }
+        }
+        if monitor.is_none() {
+            monitor = Some(Monitor::new());
+            // Give sysinfo a moment before the first CPU delta is meaningful.
+            wait_interval(&inner, Duration::from_millis(500));
+            if !inner.active.load(Ordering::Relaxed) {
+                continue;
+            }
+        }
+        if let Some(m) = monitor.as_mut() {
+            let (stats, processes) = m.sample();
+            if let Ok(mut shared) = inner.shared.lock() {
+                shared.stats = Some(stats);
+                shared.processes = processes;
+            }
+        }
+        let interval = Duration::from_millis(inner.interval_ms.load(Ordering::Relaxed));
+        wait_interval(&inner, interval);
+    }
+}
+
+fn wait_interval(inner: &Arc<Inner>, duration: Duration) {
+    let deadline = Instant::now() + duration;
+    let mut guard = match inner.signal.lock() {
+        Ok(g) => g,
+        Err(_) => return,
+    };
+    while inner.active.load(Ordering::Relaxed) {
+        let now = Instant::now();
+        if now >= deadline {
+            break;
+        }
+        let (g, _) = match inner.condvar.wait_timeout(guard, deadline - now) {
+            Ok(v) => v,
+            Err(_) => return,
+        };
+        guard = g;
     }
 }
 
@@ -215,30 +336,7 @@ fn detect_gpus() -> Vec<GpuInfo> {
     out
 }
 
-#[cfg(windows)]
-pub fn is_elevated() -> bool {
-    use windows::Win32::Foundation::{CloseHandle, HANDLE};
-    use windows::Win32::Security::{
-        GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY,
-    };
-    use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
-
-    unsafe {
-        let mut token = HANDLE::default();
-        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).is_err() {
-            return false;
-        }
-        let mut elevation = TOKEN_ELEVATION::default();
-        let mut ret_len = 0u32;
-        let ok = GetTokenInformation(
-            token,
-            TokenElevation,
-            Some(&mut elevation as *mut _ as *mut core::ffi::c_void),
-            std::mem::size_of::<TOKEN_ELEVATION>() as u32,
-            &mut ret_len,
-        )
-        .is_ok();
-        let _ = CloseHandle(token);
-        ok && elevation.TokenIsElevated != 0
-    }
+#[cfg(not(windows))]
+fn detect_gpus() -> Vec<GpuInfo> {
+    Vec::new()
 }

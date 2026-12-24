@@ -1,6 +1,6 @@
 [package]
 name = "pc-cleaner"
-version = "0.1.0"
+version = "0.2.0"
 description = "PC Cleaner - System monitor and cleanup utility"
 authors = ["Rasel"]
 license = "MIT"
@@ -8,7 +8,7 @@ edition = "2021"
 
 [lib]
 name = "pc_cleaner_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+crate-type = ["rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -22,12 +22,16 @@ log = "0.4"
 sysinfo = "0.33"
 winreg = "0.52"
 walkdir = "2"
+uuid = { version = "1", features = ["v4", "serde"] }
+dunce = "1.0"
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.60", features = [
     "Win32_Foundation",
     "Win32_Graphics_Dxgi",
     "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_System_Registry",
     "Win32_Security",
     "Win32_System_Threading",
 ] }

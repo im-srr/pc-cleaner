@@ -1,0 +1,563 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import PageHeader from '../ui/PageHeader.svelte';
+	import Button from '../ui/Button.svelte';
+	import Card from '../ui/Card.svelte';
+	import Badge from '../ui/Badge.svelte';
+	import Checkbox from '../ui/Checkbox.svelte';
+	import Icon from '../ui/Icon.svelte';
+	import EmptyState from '../ui/EmptyState.svelte';
+	import SearchInput from '../ui/SearchInput.svelte';
+	import SegmentedControl from '../ui/SegmentedControl.svelte';
+	import JobProgress from '../ui/JobProgress.svelte';
+	import Dialog from '../ui/Dialog.svelte';
+	import { cleanLeftovers, listInstalledApps, newJobId, scanLeftovers } from '../api';
+	import { jobs } from '../stores/jobs.svelte';
+	import { toasts } from '../stores/toasts.svelte';
+	import { formatBytes } from '../format';
+	import type { InstalledApp, LeftoverItem, PageId } from '../types';
+
+	let { navigate }: { navigate: (page: PageId) => void } = $props();
+
+	let tab = $state<'apps' | 'leftovers'>('apps');
+	let apps = $state<InstalledApp[]>([]);
+	let appsLoading = $state(false);
+	let appSearch = $state('');
+
+	let leftovers = $state<LeftoverItem[]>([]);
+	let scannedLeftovers = $state(false);
+	let scanning = $state(false);
+	let jobId = $state<string | null>(null);
+	let selected = $state<Set<string>>(new Set());
+	let confirmOpen = $state(false);
+	let cleaning = $state(false);
+	let pending = $state<LeftoverItem[]>([]);
+
+	let filteredApps = $derived(
+		appSearch.trim()
+			? apps.filter((a) => {
+					const q = appSearch.toLowerCase();
+					return (
+						a.name.toLowerCase().includes(q) ||
+						a.publisher.toLowerCase().includes(q) ||
+						a.installLocation.toLowerCase().includes(q)
+					);
+				})
+			: apps,
+	);
+	let selectedItems = $derived(leftovers.filter((i) => selected.has(i.id)));
+	let selectedBytes = $derived(selectedItems.reduce((sum, i) => sum + i.bytes, 0));
+	let leftoversTotalBytes = $derived(leftovers.reduce((sum, i) => sum + i.bytes, 0));
+
+	onMount(() => {
+		loadApps();
+	});
+
+	async function loadApps() {
+		appsLoading = true;
+		try {
+			apps = await listInstalledApps();
+		} catch (e) {
+			toasts.error('Could not load installed applications', String(e));
+		} finally {
+			appsLoading = false;
+		}
+	}
+
+	async function startLeftoverScan() {
+		if (scanning) return;
+		scanning = true;
+		scannedLeftovers = false;
+		selected = new Set();
+		jobId = newJobId();
+		jobs.start(jobId, 'Scanning leftover folders');
+		try {
+			const result = await scanLeftovers(jobId);
+			leftovers = result.data;
+			scannedLeftovers = true;
+			if (result.cancelled) toasts.info('Scan cancelled', 'Showing partial results.');
+		} catch (e) {
+			toasts.error('Leftover scan failed', String(e));
+		} finally {
+			if (jobId) jobs.finish(jobId);
+			jobId = null;
+			scanning = false;
+		}
+	}
+
+	function selectAll(checked: boolean) {
+		selected = checked ? new Set(leftovers.map((i) => i.id)) : new Set();
+	}
+
+	function toggle(id: string) {
+		const next = new Set(selected);
+		if (next.has(id)) next.delete(id);
+		else next.add(id);
+		selected = next;
+	}
+
+	async function confirmClean() {
+		confirmOpen = false;
+		if (pending.length === 0) return;
+		cleaning = true;
+		const items = pending;
+		const cleanJob = newJobId();
+		jobId = cleanJob;
+		jobs.start(cleanJob, 'Moving leftover folders to Purge Bin');
+		try {
+			const report = await cleanLeftovers(items, cleanJob);
+			const removed = new Set(items.map((i) => i.id));
+			leftovers = leftovers.filter((i) => !removed.has(i.id));
+			selected = new Set();
+			toasts.success(
+				`Moved ${report.deletedCount} folder${report.deletedCount === 1 ? '' : 's'} to Purge Bin`,
+				`${formatBytes(report.freedBytes)} freed${report.failedCount ? ` · ${report.failedCount} failed` : ''}`,
+				{ actionLabel: 'Open Purge Bin', onAction: () => navigate('purgebin') },
+			);
+		} catch (e) {
+			toasts.error('Could not clean leftovers', String(e));
+		} finally {
+			jobs.finish(cleanJob);
+			jobId = null;
+			cleaning = false;
+			pending = [];
+		}
+	}
+</script>
+
+<PageHeader
+	title="Applications"
+	subtitle="Installed programs and folders that no longer belong to any installed application."
+>
+	{#if tab === 'apps'}
+		<Button variant="secondary" icon="refresh" loading={appsLoading} onclick={loadApps}>Refresh</Button>
+	{:else}
+		<Button
+			variant={scanning ? 'secondary' : 'primary'}
+			icon={scanning ? 'stop' : 'search'}
+			loading={scanning && !jobId}
+			onclick={scanning ? () => { if (jobId) jobs.cancel(jobId); } : startLeftoverScan}
+		>
+			{scanning ? 'Cancel scan' : 'Scan leftovers'}
+		</Button>
+	{/if}
+</PageHeader>
+
+<div class="tabs">
+	<SegmentedControl
+		bind:value={tab}
+		options={[
+			{ value: 'apps', label: 'Installed apps', icon: 'apps' },
+			{ value: 'leftovers', label: 'Leftover Finder', icon: 'folder' },
+		]}
+	/>
+</div>
+
+{#if tab === 'apps'}
+	<div class="note">
+		<Icon name="info" size={15} />
+		<span>Deep uninstall with post-uninstall leftover scan, Store apps and bloatware removal arrive in v0.3.0.</span>
+	</div>
+	<div class="toolbar">
+		<SearchInput bind:value={appSearch} placeholder="Search installed apps..." />
+		<span class="count">{filteredApps.length} of {apps.length} apps</span>
+	</div>
+
+	<Card padding="none">
+		{#if appsLoading && apps.length === 0}
+			<div class="loading-row"><span class="spinner"></span> Reading installed applications…</div>
+		{:else if filteredApps.length === 0}
+			<EmptyState
+				icon="apps"
+				title={apps.length === 0 ? 'No applications found' : 'No matching applications'}
+				description={apps.length === 0 ? 'Installed programs from the Windows registry will appear here.' : 'Try a different search term.'}
+			/>
+		{:else}
+			<div class="table">
+				<div class="table-row head">
+					<span>Application</span>
+					<span>Version</span>
+					<span>Publisher</span>
+					<span class="right">Size</span>
+				</div>
+				{#each filteredApps as app (app.name + app.version + app.installLocation)}
+					<div class="table-row">
+						<div class="app-name">
+							<span class="app-mark"><Icon name="apps" size={15} /></span>
+							<div class="app-text">
+								<span class="name">{app.name}</span>
+								<span class="path mono" title={app.installLocation}>{app.installLocation || 'Install location not listed'}</span>
+							</div>
+						</div>
+						<span class="mono">{app.version || '—'}</span>
+						<span class="publisher">{app.publisher || '—'}</span>
+						<span class="right tabular">{app.sizeBytes > 0 ? formatBytes(app.sizeBytes) : '—'}</span>
+					</div>
+				{/each}
+			</div>
+		{/if}
+	</Card>
+{:else}
+	{#if scanning || jobId}
+		<JobProgress {jobId} fallbackPhase="Scanning leftover folders" />
+	{/if}
+
+	{#if !scannedLeftovers && !scanning}
+		<Card>
+			<EmptyState
+				icon="folder"
+				title="Find leftover folders"
+				description="Scans AppData, ProgramData and Program Files for folders that do not match any installed application. Review results before cleaning."
+			>
+				<Button variant="primary" icon="spark" onclick={startLeftoverScan}>Scan leftovers</Button>
+			</EmptyState>
+		</Card>
+	{:else if scannedLeftovers && leftovers.length === 0 && !scanning}
+		<Card>
+			<EmptyState
+				icon="shield-check"
+				title="No leftover folders found"
+				description="Every detected folder matched an installed application."
+			/>
+		</Card>
+	{:else if leftovers.length > 0}
+		<div class="toolbar">
+			<div class="toolbar-left">
+				<Checkbox
+					checked={selectedItems.length > 0 && selectedItems.length === leftovers.length}
+					indeterminate={selectedItems.length > 0 && selectedItems.length < leftovers.length}
+					onChange={selectAll}
+					label="Select all leftovers"
+				/>
+				<span class="count">{leftovers.length} folder{leftovers.length === 1 ? '' : 's'} · {formatBytes(leftoversTotalBytes)}</span>
+			</div>
+			<Badge variant="caution" icon="alert">Review before cleaning</Badge>
+		</div>
+		<div class="leftovers">
+			{#each leftovers as item (item.id)}
+				<div class={`leftover-row${selected.has(item.id) ? ' selected' : ''}`}>
+					<Checkbox checked={selected.has(item.id)} onChange={() => toggle(item.id)} label={`Select ${item.name}`} />
+					<span class="folder-icon"><Icon name="folder" size={17} /></span>
+					<div class="item-info">
+						<div class="item-name">{item.name} <Badge variant="neutral">{item.root}</Badge></div>
+						<div class="item-path mono" title={item.path}>{item.path}</div>
+					</div>
+					<div class="item-meta">
+						<span class="tabular">{item.fileCount} files</span>
+						<span class="size tabular">{formatBytes(item.bytes)}</span>
+					</div>
+				</div>
+			{/each}
+		</div>
+	{/if}
+{/if}
+
+{#if tab === 'leftovers' && selectedItems.length > 0}
+	<div class="action-bar">
+		<div class="ab-info">
+			<span class="tabular">{selectedItems.length} selected</span>
+			<span class="ab-bytes tabular">{formatBytes(selectedBytes)}</span>
+		</div>
+		<div class="ab-actions">
+			<Button variant="ghost" size="sm" onclick={() => (selected = new Set())}>Clear</Button>
+			<Button
+				variant="primary"
+				icon="folder"
+				loading={cleaning}
+				onclick={() => {
+					pending = [...selectedItems];
+					confirmOpen = true;
+				}}
+			>
+				Move {selectedItems.length} to Purge Bin
+			</Button>
+		</div>
+	</div>
+{/if}
+
+<Dialog
+	open={confirmOpen}
+	title="Move leftover folders to the Purge Bin?"
+	message={`${pending.length} folder${pending.length === 1 ? '' : 's'} (${formatBytes(pending.reduce((sum, i) => sum + i.bytes, 0))}) will be moved to the Purge Bin. You can restore them from there if an application still needs them.`}
+	confirmLabel="Move to Purge Bin"
+	onCancel={() => (confirmOpen = false)}
+	onConfirm={confirmClean}
+/>
+
+<style>
+	.tabs {
+		margin-bottom: var(--space-4);
+	}
+
+	.note {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		padding: 10px 12px;
+		background: var(--accent-soft);
+		border: 1px solid var(--hairline);
+		border-radius: var(--radius-md);
+		font-size: var(--text-small);
+		color: var(--text-2);
+		margin-bottom: var(--space-4);
+	}
+
+	.note :global(svg) {
+		color: var(--accent);
+	}
+
+	.toolbar {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-3);
+		margin-bottom: var(--space-3);
+		flex-wrap: wrap;
+	}
+
+	.toolbar-left {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+	}
+
+	.count {
+		font-size: var(--text-small);
+		color: var(--text-3);
+		white-space: nowrap;
+	}
+
+	.table {
+		display: flex;
+		flex-direction: column;
+	}
+
+	.table-row {
+		display: grid;
+		grid-template-columns: minmax(0, 2.2fr) 0.7fr 1.2fr 0.6fr;
+		align-items: center;
+		gap: 12px;
+		padding: 10px 18px;
+		border-bottom: 1px solid var(--hairline);
+		font-size: var(--text-body-sm);
+		transition: background-color var(--dur-fast) var(--ease-out);
+	}
+
+	.table-row:last-child {
+		border-bottom: none;
+	}
+
+	.table-row:not(.head):hover {
+		background: var(--surface-hover);
+	}
+
+	.table-row.head {
+		font-size: var(--text-caption);
+		font-weight: 500;
+		text-transform: uppercase;
+		letter-spacing: 0.04em;
+		color: var(--text-3);
+		background: var(--surface-2);
+		padding-top: 9px;
+		padding-bottom: 9px;
+	}
+
+	.app-name {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		min-width: 0;
+	}
+
+	.app-mark {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 30px;
+		height: 30px;
+		border-radius: 9px;
+		background: var(--surface-2);
+		border: 1px solid var(--hairline);
+		color: var(--accent);
+		flex-shrink: 0;
+	}
+
+	.app-text {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+	}
+
+	.name {
+		font-weight: 500;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.path {
+		font-size: 11px;
+		color: var(--text-3);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.publisher {
+		color: var(--text-2);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.right {
+		text-align: right;
+	}
+
+	.loading-row {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 10px;
+		padding: 40px;
+		color: var(--text-3);
+		font-size: var(--text-body-sm);
+	}
+
+	.spinner {
+		width: 16px;
+		height: 16px;
+		border-radius: 50%;
+		border: 2px solid var(--hairline-strong);
+		border-top-color: var(--accent);
+		animation: spin 0.9s linear infinite;
+	}
+
+	.leftovers {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+
+	.leftover-row {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		padding: 12px 16px;
+		background: var(--surface-1);
+		border: 1px solid var(--hairline);
+		border-radius: var(--radius-md);
+		transition:
+			background-color var(--dur-fast) var(--ease-out),
+			border-color var(--dur-fast) var(--ease-out);
+	}
+
+	.leftover-row:hover {
+		background: var(--surface-hover);
+	}
+
+	.leftover-row.selected {
+		background: var(--accent-soft);
+		border-color: var(--hairline-strong);
+	}
+
+	.folder-icon {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 32px;
+		height: 32px;
+		border-radius: 9px;
+		background: var(--surface-2);
+		color: var(--accent);
+		flex-shrink: 0;
+	}
+
+	.item-info {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.item-name {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		font-size: var(--text-body-sm);
+		font-weight: 500;
+	}
+
+	.item-path {
+		font-size: 11px;
+		color: var(--text-3);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		margin-top: 1px;
+	}
+
+	.item-meta {
+		display: flex;
+		align-items: center;
+		gap: 14px;
+		font-size: var(--text-small);
+		color: var(--text-3);
+		flex-shrink: 0;
+	}
+
+	.size {
+		font-size: var(--text-body-sm);
+		font-weight: 500;
+		color: var(--text-2);
+		min-width: 64px;
+		text-align: right;
+	}
+
+	.action-bar {
+		position: sticky;
+		bottom: var(--space-4);
+		z-index: 20;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-4);
+		margin-top: var(--space-4);
+		padding: 10px 12px 10px 16px;
+		background: var(--surface-2);
+		border: 1px solid var(--hairline-strong);
+		border-radius: var(--radius-lg);
+		box-shadow: var(--shadow-2);
+		animation: barUp var(--dur-base) var(--ease-out);
+	}
+
+	.ab-info {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		font-size: var(--text-body-sm);
+		font-weight: 500;
+	}
+
+	.ab-bytes {
+		color: var(--text-3);
+		font-weight: 400;
+	}
+
+	.ab-actions {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+
+	@keyframes spin {
+		to {
+			transform: rotate(360deg);
+		}
+	}
+
+	@keyframes barUp {
+		from {
+			opacity: 0;
+			transform: translateY(8px);
+		}
+	}
+</style>
