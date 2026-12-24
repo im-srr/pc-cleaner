@@ -1,136 +1,163 @@
 # PC Cleaner
 
-PC Cleaner is a native Windows system monitoring and cleanup utility built with Tauri v2, Svelte 5, and Rust. It runs on the user's machine only, requires no online account, and keeps cleaned items recoverable via a built-in Purge Bin.
+A modern, native Windows cleanup and monitoring utility built for **low-end and older PCs**. It is lightweight, fully offline, makes no telemetry calls, and never deletes anything permanently without putting it in a restorable Purge Bin first.
 
-## Features
+Built with Tauri v2, Rust, Svelte 5, and a custom **Ink & Azur** design system.
 
-- **System Monitor** — real-time CPU (overall + per core), memory, disks, GPU (DXGI), network throughput, uptime and top processes by CPU.
-- **Junk Cleaner** — scan and clean temporary files, browser caches, Windows Update downloads, crash dumps and shader caches, and the Recycle Bin.
-- **Leftover Finder** — detect folders in common locations (AppData, ProgramData, Program Files) that no longer belong to an installed application.
-- **Registry Cleaner** — find and fix orphaned uninstall entries, invalid startup entries and orphaned App Paths.
-- **Purge Bin** — instead of permanent deletion, cleaned items are moved to `%LOCALAPPDATA%\PC-Cleaner\PurgeBin` and can be restored or emptied later.
+## Highlights
 
-## Download & Install
+- **Smart Care** — a bento-style cleanup overview with live CPU / RAM / disk / uptime tiles. One scan checks junk files, leftover folders and registry issues, then lets you review and clean safe items.
+- **Deep Cleanup** — temp files, browser caches, Windows Update cache, crash dumps and shader caches, and the Recycle Bin. Every cleaned item moves to the Purge Bin first.
+- **Applications** — list installed programs and run the **Leftover Finder** for folders that no longer belong to any installed app. (Deep uninstall with post-uninstall leftover scan, Store apps, unused apps and bloatware removal arrive in v0.3.0.)
+- **Performance** — a persistent background sampler (only active while a live view or the future taskbar monitor needs it) showing CPU per-core, memory, disks, GPU, network, uptime and top processes.
+- **Registry** — finds orphaned uninstall entries, invalid startup items and App Paths. Every change is exported as a `.reg` backup first, with one-click restore from the Backups tab.
+- **Purge Bin** — manifest-based restore of files *and folders* to their original paths, retention rules, permanent delete.
+- **Activity** — local history of cleanups, fixes and restores.
+- **Settings** — light/dark/system theme, reduced motion, performance profile, Purge Bin retention, excluded folders, administrator status, update checks.
 
-Grab the latest Windows installer from the [Releases](../../releases) page:
+## Design system
 
-- `pc-cleaner_<version>_x64-setup.exe` (NSIS, per-user, no admin prompt)
-- `pc-cleaner_<version>_x64_en-US.msi` (MSI)
+UI follows the documented **Ink & Azur** system (see [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md)): bundled Geist variable type, OKLCH-authored token palette with light and dark themes, surface-first elevation, bento layouts, and purposeful interactive motion (sliding nav indicator, spring toggles, animated rings and progress bars, sliding segmented tabs, toast/dialog choreography) with reduced-motion and low-end fallbacks.
 
-Run the setup file and follow the wizard. The app installs under `%LOCALAPPDATA%\pc-cleaner` and registers itself in Windows **Settings → Apps → Installed apps**.
+## Download & install
 
-> The installers are not code-signed yet, so Windows SmartScreen may show "Unknown publisher". Click **More info → Run anyway**.
+Grab the latest Windows installer from the [Releases page](https://github.com/im-srr/pc-cleaner/releases/latest):
 
-WebView2 runtime is required; it is preinstalled on Windows 11 and most Windows 10 systems.
+- `pc-cleaner_<version>_x64-setup.exe` — NSIS, per-user, no admin prompt
+- `pc-cleaner_<version>_x64_en-US.msi` — MSI
 
-## Safety & Security
+Run the setup and follow the wizard. The app installs under `%LOCALAPPDATA%\pc-cleaner` and registers in **Settings → Apps → Installed apps**.
 
-- **Path validation** — cleanup targets are checked against protected system directories (Windows, System32, AppData, Program Files, etc.) before anything is moved.
-- **Registry whitelist & root validation** — known-safe Windows registry keys are excluded from scanning, and only keys under known scan roots can be deleted.
-- **Admin enforcement** — items requiring administrator rights are blocked when the app is not running elevated.
-- **Registry backup** — a `.reg` backup is written to `%APPDATA%\PC-Cleaner\Backups\` before registry keys/values are deleted.
-- **Purge Bin (undo)** — file deletions are moved to `%LOCALAPPDATA%\PC-Cleaner\PurgeBin\` rather than deleted outright.
+> The installers are not code-signed yet, so SmartScreen may show "Unknown publisher". Click **More info → Run anyway**.
 
-All scanning and cleaning happens locally; the app makes no network requests.
+WebView2 runtime is required; it is preinstalled on Windows 10/11. Windows 10 and 11 x64 are supported.
+
+## Getting updates
+
+- **v0.2.x:** Settings → About has **Check for updates** (compares against the latest GitHub Release). If enabled in Settings, the app also performs one lightweight check at startup and shows a toast with a link when a newer version exists. Nothing downloads automatically.
+- Updates install in place, per-user, preserving settings, Purge Bin and backups.
+- **Planned (v0.6.0):** signed in-app updater with "Notify me" (default) / auto-install / off, verified with a minisign key.
+
+## Low-end PC first, full features for everyone
+
+Every machine gets the complete toolset — nothing is locked behind "high-end". An **Auto performance profile** detects RAM, CPU cores and whether the system disk is an SSD or HDD (Settings → Performance profile) and sets lighter defaults: calmer motion, slower monitor refresh and lower visual load. You can override the profile at any time.
+
+Scanning and monitoring design for low-end hardware:
+
+- Persistent monitor thread instead of spawning a new sampler on every call; samples only when a live view (or taskbar monitor) is active.
+- Background jobs with progress events, throttled updates and cancellation flags.
+- Scans run lazily when you open a page, not all at startup.
+- No web fonts from the network, no chart libraries, no icon libraries, no CSS blur filters; the only bundled assets are two small Geist woff2 files.
+
+## Safety & security
+
+- **Allowlist-root validation**: a cleanup target must live inside the safe root for its category, never the root itself, with path traversal, protected system locations and symlink/reparse points rejected.
+- **Protected locations**: Windows, System32, WinSxS, Program Files, ProgramData, AppData, TEMP roots and drive roots are never deletion targets.
+- **Purge Bin first**: file and folder deletions are moved to `%LOCALAPPDATA%\PC-Cleaner\PurgeBin` with a manifest (`index.json`) recording original path, type, size, category and source.
+- **Registry whitelist**: only specific whitelisted Run values skip validation; whole roots are never whitelisted. Deletions are rejected outside known scan roots and backed up via `reg export` into `%APPDATA%\PC-Cleaner\Backups\registry`.
+- **Admin on demand**: the app runs as a standard user. Actions under HKLM / system locations return a typed admin error, and the UI offers a "Restart as administrator" relaunch.
+- **Excluded folders** are skipped in cleanup, leftover scans and clean operations.
+- **Fully offline**: no accounts, no telemetry, no cloud. Update checks are the only outbound request and can be disabled.
 
 ## Development
 
 ### Prerequisites
 
 - Node.js 18+
-- Rust (stable) with the MSVC toolchain
+- Rust stable with the MSVC toolchain
 - Tauri prerequisites for Windows (Visual Studio Build Tools + WebView2)
 
-### Setup
+### Commands
 
 ```bash
 npm install
-```
-
-### Run in development
-
-```bash
 npm run dev          # Vite dev server only
 npm run tauri dev    # Desktop app with hot reload
+npm run check        # svelte-check (0 errors/warnings)
+npm run build        # Production frontend build
+npm run tauri build  # Installers -> src-tauri/target/release/bundle/
+cargo test           # Rust tests (run from src-tauri/)
 ```
 
-### Build for production
+> Always build releases with `npm run tauri build`, not `cargo build` directly — the Tauri CLI embeds frontend assets and produces the NSIS/MSI installers. A raw cargo release build points the window at the dev server.
 
-```bash
-npm run tauri build
-```
-
-Artifacts are written to `src-tauri/target/release/bundle/` (`nsis/` for the setup `.exe`, `msi/` for the `.msi`).
-
-> Always build with `npm run tauri build`, not `cargo build` directly — the Tauri CLI embeds the frontend assets and produces the installers. A raw cargo build produces an exe that tries to connect to the dev server (`localhost:8080`).
-
-### Type checking
-
-```bash
-npx svelte-check --tsconfig ./tsconfig.json
-```
-
-## Project Structure
+## Project structure
 
 ```
 pc-cleaner/
-├── src/                      # Frontend (Svelte 5 + TypeScript)
-│   ├── App.svelte            # Main UI
-│   ├── app.css               # Styles
-│   ├── main.ts               # Entry point
-│   └── lib/types.ts          # Shared types
-├── src-tauri/                # Backend (Rust + Tauri v2)
+├── src/                          # Svelte 5 frontend
+│   ├── App.svelte                # App shell, sidebar, status bar, page router
+│   ├── main.ts                   # mount(App)
+│   ├── styles/
+│   │   ├── tokens.css            # Ink & Azur design tokens + @font-face
+│   │   └── base.css              # Reset, focus, scrollbars, reduced motion
+│   ├── assets/fonts/             # Geist / Geist Mono variable woff2 (OFL)
+│   └── lib/
+│       ├── api.ts                # Typed Tauri command wrappers
+│       ├── types.ts              # Shared models (camelCase mirrors of serde)
+│       ├── format.ts             # Bytes, rates, dates
+│       ├── stores/               # settings, jobs, toasts (.svelte.ts)
+│       ├── ui/                   # Component kit (Button, Card, Dialog, ...)
+│       └── pages/                # SmartCare, Cleanup, Applications, ...
+├── src-tauri/                    # Rust backend
 │   ├── src/
-│   │   ├── lib.rs            # Tauri commands
-│   │   ├── main.rs           # Binary entry point
-│   │   ├── system.rs         # System monitor (sysinfo + DXGI)
-│   │   ├── cleanup.rs        # Junk scanning & cleaning
-│   │   ├── leftovers.rs      # Leftover folders & installed apps
-│   │   ├── registry.rs       # Registry scan, backup & clean
-│   │   ├── purge_bin.rs      # Purge Bin restore/empty
-│   │   └── models.rs         # Shared data models
-│   ├── capabilities/         # Tauri permissions
-│   ├── Cargo.toml
-│   └── tauri.conf.json       # Tauri configuration
-├── docs/ARCHITECTURE.md      # How the pieces fit together
+│   │   ├── lib.rs                # Command registration, state, update check
+│   │   ├── jobs.rs               # Cancellation + throttled progress events
+│   │   ├── settings.rs           # JSON settings + validation
+│   │   ├── activity.rs           # Local activity log (JSONL)
+│   │   ├── admin.rs              # Elevation + relaunch-as-admin
+│   │   ├── profile.rs            # Hardware detection / performance profile
+│   │   ├── system.rs             # Persistent MonitorService sampler
+│   │   ├── cleanup.rs            # Junk scanning & cleaning
+│   │   ├── leftovers.rs          # Installed apps & leftover finder
+│   │   ├── registry.rs           # Registry scan, backup & clean
+│   │   └── core/                 # paths (safety), purge_bin v2, backup (.reg)
+│   ├── capabilities/             # Tauri permissions
+│   └── tauri.conf.json
+├── docs/
+│   ├── ARCHITECTURE.md
+│   ├── DESIGN_SYSTEM.md
+│   └── licenses/geist-OFL.txt
+├── .github/workflows/release.yml # Tag v* → build installers → draft release
 ├── CHANGELOG.md
 ├── LICENSE
-├── README.md
-├── index.html
-├── package.json
-├── tsconfig.json
-└── vite.config.ts
+└── README.md
 ```
 
-## Tauri Commands
+## Tauri commands (v0.2)
 
 | Command | Description |
 |---|---|
-| `scan_cleanup` | Scan for junk files |
-| `clean_cleanup` | Clean selected junk items (moves to Purge Bin) |
-| `scan_leftovers` | Scan for leftover folders |
-| `clean_leftovers` | Clean selected leftover folders (moves to Purge Bin) |
-| `scan_registry` | Scan for registry issues |
-| `clean_registry` | Clean selected registry issues (with `.reg` backup) |
-| `list_installed_apps` | List installed applications |
-| `get_system_stats` | Get current system statistics |
-| `get_top_processes` | Get top processes by CPU |
-| `list_purge_bin` | List items in the Purge Bin |
-| `restore_purge_bin` | Restore an item from the Purge Bin |
-| `empty_purge_bin` | Permanently empty the Purge Bin |
+| `scan_cleanup(jobId)` / `clean_cleanup(items, isAdmin, jobId)` | Scan / clean junk with progress + cancel |
+| `scan_leftovers(jobId)` / `clean_leftovers(items, jobId)` | Scan / clean leftover folders |
+| `scan_registry(jobId)` / `clean_registry(items, isAdmin)` | Scan / fix registry issues with `.reg` backups |
+| `list_installed_apps()` | Installed applications from the registry |
+| `get_system_stats()` / `get_top_processes(limit)` | Latest persistent monitor snapshot |
+| `monitor_set_active(active, intervalMs)` | Start/stop background sampling |
+| `job_cancel(jobId)` | Cancel an active scan/clean job |
+| `list_purge_bin()` / `restore_purge_bin(entryId)` / `delete_purge_bin_entry(entryId)` / `empty_purge_bin()` / `prune_purge_bin()` | Purge Bin v2 |
+| `get_settings()` / `set_settings(settings)` | Persisted settings |
+| `list_activity(limit)` / `clear_activity()` | Activity history |
+| `list_registry_backups()` / `restore_registry_backup(id)` | Registry backups |
+| `profile_detect()` / `admin_status()` / `restart_elevated()` | Machine profile + elevation |
+| `check_updates()` / `open_releases()` / `open_data_folder()` | Update notifier + links |
 
-Note: Tauri converts JS camelCase argument keys to Rust snake_case parameters (e.g. `isAdmin` → `is_admin`, `entryId` → `entry_id`).
+Arguments use camelCase on the JS side (mapped to snake_case Rust parameters): `jobId`, `isAdmin`, `intervalMs`, `entryId`.
 
-## Versioning & Releases
+## Roadmap
 
-- Semantic versioning (`MAJOR.MINOR.PATCH`) tracked in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`.
-- Every notable change is recorded in `CHANGELOG.md`.
-- Pushing a `v*` tag (or running the **Release** workflow manually) builds the Windows installers and attaches them to a draft GitHub Release.
+- **v0.2.0** (this release): platform foundation, Ink & Azur design system, Smart Care, fixed cleanup safety & registry scanners, Purge Bin v2, persistent monitor, settings/activity, update notifier.
+- **v0.3.0**: deep uninstaller + post-uninstall leftover scan, Store apps, unused-app heuristic, curated bloatware remover, startup manager.
+- **v0.4.0**: Clutter — Space Lens disk analyzer, large files, duplicates, dev caches & `node_modules`, old installers, empty folders, broken shortcuts; more cleanup categories.
+- **v0.5.0**: Performance upgrades, **taskbar resource monitor** (native Win32 overlay, no extra WebView), curated Tweaks with restore.
+- **v0.6.0**: signed auto-update, polish, accessibility audit.
+
+See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the engineering details.
 
 ## Contributing
 
-This project is public and free to use, but it is **not open for external contributions**. Pull requests and feature requests from others are not accepted. If you find a bug, please open a short issue with reproduction steps; fixes are made by the maintainer.
+This project is public and free to use, but it is **not open for external contributions**. Pull requests and feature requests from others are not accepted. Bug reports with reproduction steps are welcome as short issues; fixes are made by the maintainer.
 
 ## License
 
-[MIT](./LICENSE)
+[MIT](./LICENSE). Bundled Geist / Geist Mono fonts are licensed under the SIL Open Font License (see `docs/licenses/geist-OFL.txt`).

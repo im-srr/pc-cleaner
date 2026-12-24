@@ -1,0 +1,93 @@
+import { invoke } from '@tauri-apps/api/core';
+import type {
+	ActivityEntry,
+	AppSettings,
+	CleanReport,
+	CleanupCategory,
+	CleanupItem,
+	InstalledApp,
+	JobResult,
+	LeftoverItem,
+	ProcessInfo,
+	ProfileInfo,
+	PurgeBinEntry,
+	RegistryBackupInfo,
+	RegistryIssue,
+	SystemStats,
+} from './types';
+
+export function newJobId(): string {
+	if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
+		return crypto.randomUUID();
+	}
+	return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+export const scanCleanup = (jobId: string) =>
+	invoke<JobResult<CleanupCategory[]>>('scan_cleanup', { jobId });
+
+export const cleanCleanup = (items: CleanupItem[], isAdmin: boolean, jobId: string) =>
+	invoke<CleanReport>('clean_cleanup', { items, isAdmin, jobId });
+
+export const scanLeftovers = (jobId: string) =>
+	invoke<JobResult<LeftoverItem[]>>('scan_leftovers', { jobId });
+
+export const cleanLeftovers = (items: LeftoverItem[], jobId: string) =>
+	invoke<CleanReport>('clean_leftovers', { items, jobId });
+
+export const scanRegistry = (jobId: string) =>
+	invoke<JobResult<RegistryIssue[]>>('scan_registry', { jobId });
+
+export const cleanRegistry = (items: RegistryIssue[], isAdmin: boolean) =>
+	invoke<CleanReport>('clean_registry', { items, isAdmin });
+
+export const listInstalledApps = () => invoke<InstalledApp[]>('list_installed_apps');
+
+export const getSystemStats = () => invoke<SystemStats | null>('get_system_stats');
+
+export const getTopProcesses = (limit: number) =>
+	invoke<ProcessInfo[]>('get_top_processes', { limit });
+
+export const monitorSetActive = (active: boolean, intervalMs?: number) =>
+	invoke<void>('monitor_set_active', { active, intervalMs });
+
+export const jobCancel = (jobId: string) => invoke<boolean>('job_cancel', { jobId });
+
+export const listPurgeBin = () => invoke<PurgeBinEntry[]>('list_purge_bin');
+
+export const restorePurgeBin = (entryId: string) =>
+	invoke<string>('restore_purge_bin', { entryId });
+
+export const deletePurgeBinEntry = (entryId: string) =>
+	invoke<void>('delete_purge_bin_entry', { entryId });
+
+export const emptyPurgeBin = () => invoke<CleanReport>('empty_purge_bin');
+
+export const prunePurgeBin = () => invoke<CleanReport>('prune_purge_bin');
+
+export const getSettings = () => invoke<AppSettings>('get_settings');
+
+export const setSettings = (settings: AppSettings) =>
+	invoke<AppSettings>('set_settings', { settings });
+
+export const profileDetect = () => invoke<ProfileInfo>('profile_detect');
+
+export const listActivity = (limit?: number) =>
+	invoke<ActivityEntry[]>('list_activity', { limit });
+
+export const clearActivity = () => invoke<void>('clear_activity');
+
+export const restartElevated = () => invoke<void>('restart_elevated');
+
+export const listRegistryBackups = () => invoke<RegistryBackupInfo[]>('list_registry_backups');
+
+export const restoreRegistryBackup = (id: string) =>
+	invoke<void>('restore_registry_backup', { id });
+
+export const adminStatus = () => invoke<boolean>('admin_status');
+
+export const openReleases = () => invoke<void>('open_releases');
+
+export const openDataFolder = () => invoke<void>('open_data_folder');
+
+export const checkUpdates = () => invoke<import('./types').UpdateInfo>('check_updates');

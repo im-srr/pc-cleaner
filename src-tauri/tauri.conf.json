@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "pc-cleaner",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "identifier": "com.rasel.pc-cleaner",
   "build": {
     "frontendDist": "../dist",
@@ -13,8 +13,11 @@
     "windows": [
       {
         "title": "pc-cleaner",
-        "width": 800,
-        "height": 600,
+        "width": 1080,
+        "height": 700,
+        "minWidth": 940,
+        "minHeight": 620,
+        "center": true,
         "resizable": true,
         "fullscreen": false
       }

@@ -4,24 +4,44 @@ use std::path::{Path, PathBuf};
 
 use walkdir::WalkDir;
 
+use crate::core::paths::{
+    is_excluded, is_reparse_point, local_app_data, set_exclusions_from_settings, system_root,
+    validate_allowed_target,
+};
+use crate::core::purge_bin::PurgeBinStore;
+use crate::jobs::Progress;
 use crate::models::*;
 
-fn dir_stats(path: &Path) -> (u64, u64) {
+fn dir_stats(path: &Path, progress: &Progress, phase: &str) -> Option<(u64, u64)> {
     let mut bytes = 0u64;
     let mut files = 0u64;
-    for entry in WalkDir::new(path)
-        .follow_links(false)
-        .into_iter()
-        .filter_map(Result::ok)
-    {
+    let mut seen = 0u64;
+    for entry in WalkDir::new(path).follow_links(false).into_iter() {
+        if progress.is_cancelled() {
+            return None;
+        }
+        seen += 1;
+        if seen % 400 == 0 {
+            progress.emit(phase, seen, None, Some(bytes), None);
+        }
+        let entry = match entry {
+            Ok(e) => e,
+            Err(_) => continue,
+        };
+        if entry.path() != path && is_reparse_point(entry.path()) {
+            continue;
+        }
+        if entry.depth() == 0 {
+            continue;
+        }
         if entry.file_type().is_file() {
             if let Ok(md) = entry.metadata() {
-                bytes += md.len();
+                bytes = bytes.saturating_add(md.len());
                 files += 1;
             }
         }
     }
-    (bytes, files)
+    Some((bytes, files))
 }
 
 fn make_item(
@@ -55,176 +75,224 @@ fn add_folder_item(
     category: &str,
     risk: &str,
     admin: bool,
-) {
-    if !path.is_dir() {
-        return;
+    progress: &Progress,
+    phase: &str,
+) -> bool {
+    if progress.is_cancelled() {
+        return false;
     }
-    let (bytes, _files) = dir_stats(&path);
+    if !path.is_dir() || is_reparse_point(&path) || is_excluded(&path) {
+        return true;
+    }
+    let Some((bytes, _files)) = dir_stats(&path, progress, phase) else {
+        return false;
+    };
     if bytes == 0 {
-        return;
+        return true;
     }
-    out.push(make_item(&path, label, bytes, true, category, risk, admin, "path"));
+    out.push(make_item(
+        &path, label, bytes, true, category, risk, admin, "path",
+    ));
+    true
 }
 
-fn browser_cache_items() -> Vec<CleanupItem> {
+fn browser_cache_items(progress: &Progress) -> Option<Vec<CleanupItem>> {
+    let phase = "Scanning browser caches";
+    progress.phase(phase);
     let mut out = Vec::new();
-    let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
+    let local = local_app_data();
     let roaming = std::env::var_os("APPDATA").map(PathBuf::from);
 
-    if let Some(local) = &local {
-        let chromium = [
-            ("Chrome", local.join("Google").join("Chrome").join("User Data")),
-            ("Edge", local.join("Microsoft").join("Edge").join("User Data")),
-            ("Brave", local.join("BraveSoftware").join("Brave-Browser").join("User Data")),
-        ];
-        for (browser, root) in chromium {
-            if let Ok(rd) = fs::read_dir(&root) {
-                for prof in rd.flatten() {
-                    let prof_path = prof.path();
-                    if !prof_path.is_dir() {
-                        continue;
-                    }
-                    let pname = prof.file_name().to_string_lossy().to_string();
-                    if pname != "Default" && !pname.starts_with("Profile ") {
-                        continue;
-                    }
-                    for sub in ["Cache", "Code Cache", "GPUCache"] {
-                        let p = prof_path.join(sub);
-                        add_folder_item(
-                            &mut out,
-                            p,
-                            format!("{browser} — {pname} — {sub}"),
-                            "browsers",
-                            "safe",
-                            false,
-                        );
+    for b in 0..1 {
+        if b == 0 {
+            if let Some(local) = &local {
+                let chromium = [
+                    ("Chrome", local.join("Google").join("Chrome").join("User Data")),
+                    ("Edge", local.join("Microsoft").join("Edge").join("User Data")),
+                    (
+                        "Brave",
+                        local.join("BraveSoftware").join("Brave-Browser").join("User Data"),
+                    ),
+                ];
+                for (browser, root) in chromium {
+                    let Ok(rd) = fs::read_dir(&root) else { continue };
+                    for prof in rd.flatten() {
+                        let prof_path = prof.path();
+                        if !prof_path.is_dir() {
+                            continue;
+                        }
+                        let pname = prof.file_name().to_string_lossy().to_string();
+                        if pname != "Default" && !pname.starts_with("Profile ") {
+                            continue;
+                        }
+                        for sub in ["Cache", "Code Cache", "GPUCache"] {
+                            let p = prof_path.join(sub);
+                            if !add_folder_item(
+                                &mut out,
+                                p,
+                                format!("{browser} - {pname} - {sub}"),
+                                "browsers",
+                                "safe",
+                                false,
+                                progress,
+                                phase,
+                            ) {
+                                return None;
+                            }
+                        }
                     }
                 }
-            }
-        }
 
-        // Opera
-        let opera = local.join("Opera Software").join("Opera Stable").join("Cache");
-        add_folder_item(&mut out, opera, "Opera — Cache".into(), "browsers", "safe", false);
-
-        // Firefox
-        let ff_root = local.join("Mozilla").join("Firefox").join("Profiles");
-        if let Ok(rd) = fs::read_dir(&ff_root) {
-            for prof in rd.flatten() {
-                let cache2 = prof.path().join("cache2");
-                add_folder_item(
+                let opera = local.join("Opera Software").join("Opera Stable").join("Cache");
+                if !add_folder_item(
                     &mut out,
-                    cache2,
-                    format!("Firefox — {} — cache2", prof.file_name().to_string_lossy()),
+                    opera,
+                    "Opera - Cache".into(),
                     "browsers",
                     "safe",
                     false,
-                );
+                    progress,
+                    phase,
+                ) {
+                    return None;
+                }
+
+                let ff_root = local.join("Mozilla").join("Firefox").join("Profiles");
+                if let Ok(rd) = fs::read_dir(&ff_root) {
+                    for prof in rd.flatten() {
+                        let cache2 = prof.path().join("cache2");
+                        if !add_folder_item(
+                            &mut out,
+                            cache2,
+                            format!("Firefox - {} - cache2", prof.file_name().to_string_lossy()),
+                            "browsers",
+                            "safe",
+                            false,
+                            progress,
+                            phase,
+                        ) {
+                            return None;
+                        }
+                    }
+                }
             }
         }
     }
 
     if let Some(roaming) = &roaming {
         let opera = roaming.join("Opera Software").join("Opera Stable").join("Cache");
-        add_folder_item(&mut out, opera, "Opera — Roaming Cache".into(), "browsers", "safe", false);
+        if !add_folder_item(
+            &mut out,
+            opera,
+            "Opera - Roaming Cache".into(),
+            "browsers",
+            "safe",
+            false,
+            progress,
+            phase,
+        ) {
+            return None;
+        }
     }
-
-    out
+    Some(out)
 }
 
-fn temp_items() -> Vec<CleanupItem> {
+fn temp_items(progress: &Progress) -> Option<Vec<CleanupItem>> {
+    let phase = "Scanning temporary files";
+    progress.phase(phase);
     let mut out = Vec::new();
     let mut seen: HashSet<PathBuf> = HashSet::new();
     let mut roots: Vec<(PathBuf, bool)> = Vec::new();
     if let Some(t) = std::env::var_os("TEMP").map(PathBuf::from) {
         roots.push((t, false));
     }
-    if let Some(sr) = std::env::var_os("SystemRoot").map(PathBuf::from) {
-        roots.push((sr.join("Temp"), true));
-    }
+    roots.push((system_root().join("Temp"), true));
     for (root, admin) in roots {
         if !root.is_dir() || !seen.insert(root.clone()) {
             continue;
         }
-        if let Ok(rd) = fs::read_dir(&root) {
-            for entry in rd.flatten() {
-                let path = entry.path();
-                if !seen.insert(path.clone()) {
-                    continue;
-                }
-                let is_dir = path.is_dir();
-                let (bytes, _) = if is_dir {
-                    dir_stats(&path)
-                } else {
-                    (
-                        entry.metadata().map(|m| m.len()).unwrap_or(0),
-                        1,
-                    )
-                };
-                if bytes == 0 {
-                    continue;
-                }
-                let label = entry.file_name().to_string_lossy().to_string();
-                out.push(make_item(
-                    &path, label, bytes, is_dir, "temp", "safe", admin, "path",
-                ));
+        let Ok(rd) = fs::read_dir(&root) else { continue };
+        for (i, entry) in rd.flatten().enumerate() {
+            if progress.is_cancelled() {
+                return None;
             }
+            if i % 50 == 0 {
+                progress.emit(phase, i as u64, None, None, Some(&root.to_string_lossy()));
+            }
+            let path = entry.path();
+            if is_reparse_point(&path) || is_excluded(&path) || !seen.insert(path.clone()) {
+                continue;
+            }
+            let is_dir = path.is_dir();
+            let bytes = if is_dir {
+                match dir_stats(&path, progress, phase) {
+                    Some((b, _)) => b,
+                    None => return None,
+                }
+            } else {
+                entry.metadata().map(|m| m.len()).unwrap_or(0)
+            };
+            if bytes == 0 {
+                continue;
+            }
+            let label = entry.file_name().to_string_lossy().to_string();
+            out.push(make_item(
+                &path, label, bytes, is_dir, "temp", "safe", admin, "path",
+            ));
         }
     }
     out.sort_by(|a, b| b.bytes.cmp(&a.bytes));
-    out
+    Some(out)
 }
 
-fn update_items() -> Vec<CleanupItem> {
+fn update_items(progress: &Progress) -> Option<Vec<CleanupItem>> {
     let mut out = Vec::new();
-    if let Some(sr) = std::env::var_os("SystemRoot").map(PathBuf::from) {
-        let dl = sr
-            .join("SoftwareDistribution")
-            .join("Download");
-        add_folder_item(&mut out, dl, "Windows Update download cache".into(), "update", "caution", true);
+    let dl = system_root()
+        .join("SoftwareDistribution")
+        .join("Download");
+    if !add_folder_item(
+        &mut out,
+        dl,
+        "Windows Update download cache".into(),
+        "update",
+        "caution",
+        true,
+        progress,
+        "Scanning Windows Update cache",
+    ) {
+        return None;
     }
-    out
+    Some(out)
 }
 
-fn crash_items() -> Vec<CleanupItem> {
+fn crash_items(progress: &Progress) -> Option<Vec<CleanupItem>> {
+    let phase = "Scanning crash dumps and shader caches";
+    progress.phase(phase);
     let mut out = Vec::new();
-    if let Some(local) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
-        add_folder_item(
-            &mut out,
-            local.join("CrashDumps"),
-            "Application crash dumps".into(),
-            "crash",
-            "safe",
-            false,
-        );
-        add_folder_item(
-            &mut out,
-            local.join("D3DSCache"),
-            "DirectX shader cache".into(),
-            "crash",
-            "safe",
-            false,
-        );
-        add_folder_item(
-            &mut out,
-            local.join("NVIDIA").join("DXCache"),
-            "NVIDIA shader cache".into(),
-            "crash",
-            "safe",
-            false,
-        );
+    if let Some(local) = local_app_data() {
+        for (path, label, risk, admin) in [
+            (local.join("CrashDumps"), "Application crash dumps", "safe", false),
+            (local.join("D3DSCache"), "DirectX shader cache", "safe", false),
+            (local.join("NVIDIA").join("DXCache"), "NVIDIA shader cache", "safe", false),
+        ] {
+            if !add_folder_item(&mut out, path, label.into(), "crash", risk, admin, progress, phase) {
+                return None;
+            }
+        }
     }
-    if let Some(sr) = std::env::var_os("SystemRoot").map(PathBuf::from) {
-        add_folder_item(
-            &mut out,
-            sr.join("Minidump"),
-            "Windows system minidumps".into(),
-            "crash",
-            "caution",
-            true,
-        );
+    if !add_folder_item(
+        &mut out,
+        system_root().join("Minidump"),
+        "Windows system minidumps".into(),
+        "crash",
+        "caution",
+        true,
+        progress,
+        phase,
+    ) {
+        return None;
     }
-    out
+    Some(out)
 }
 
 #[cfg(windows)]
@@ -255,6 +323,11 @@ fn recycle_bin_item() -> Option<CleanupItem> {
             None
         }
     }
+}
+
+#[cfg(not(windows))]
+fn recycle_bin_item() -> Option<CleanupItem> {
+    None
 }
 
 fn push_category(
@@ -290,41 +363,69 @@ fn push_category(
     });
 }
 
-pub fn scan() -> Vec<CleanupCategory> {
+pub fn scan(progress: &Progress) -> Vec<CleanupCategory> {
+    set_exclusions_from_settings();
     let mut cats = Vec::new();
 
+    let Some(temp) = temp_items(progress) else {
+        return cats;
+    };
     push_category(
         &mut cats,
         "temp",
         "System Junk",
         "Temporary files, caches and leftovers that apps no longer need",
         "trash",
-        temp_items(),
+        temp,
     );
+    if progress.is_cancelled() {
+        return cats;
+    }
+
+    let Some(browsers) = browser_cache_items(progress) else {
+        return cats;
+    };
     push_category(
         &mut cats,
         "browsers",
         "Browser Caches",
         "Cached pages, scripts and images that can be re-downloaded",
         "globe",
-        browser_cache_items(),
+        browsers,
     );
+    if progress.is_cancelled() {
+        return cats;
+    }
+
+    let Some(update) = update_items(progress) else {
+        return cats;
+    };
     push_category(
         &mut cats,
         "update",
         "Windows Update Cache",
         "Old update downloads kept by Windows Update",
         "refresh",
-        update_items(),
+        update,
     );
+    if progress.is_cancelled() {
+        return cats;
+    }
+
+    let Some(crash) = crash_items(progress) else {
+        return cats;
+    };
     push_category(
         &mut cats,
         "crash",
         "Crash Reports & Shader Cache",
         "Error reports and GPU shader caches that are rebuilt automatically",
         "warning",
-        crash_items(),
+        crash,
     );
+    if progress.is_cancelled() {
+        return cats;
+    }
 
     #[cfg(windows)]
     if let Some(item) = recycle_bin_item() {
@@ -341,103 +442,83 @@ pub fn scan() -> Vec<CleanupCategory> {
     cats
 }
 
-fn purge_bin_dir() -> Option<PathBuf> {
-    std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .map(|p| p.join("PC-Cleaner").join("PurgeBin"))
-}
-
-fn canonicalize_safe(path: &Path) -> Option<PathBuf> {
-    path.canonicalize().ok().or_else(|| {
-        // If the path doesn't exist yet, return it as-is (best effort).
-        Some(path.to_path_buf())
-    })
-}
-
-fn is_protected(path: &Path) -> bool {
-    let mut protected: Vec<PathBuf> = Vec::new();
-    if let Some(v) = std::env::var_os("TEMP") {
-        protected.push(PathBuf::from(v));
-    }
-    if let Some(v) = std::env::var_os("SystemRoot") {
-        let sr = PathBuf::from(v);
-        protected.push(sr.clone());
-        protected.push(sr.join("Temp"));
-        protected.push(sr.join("System32"));
-        protected.push(sr.join("SysWOW64"));
-        protected.push(sr.join("SoftwareDistribution"));
-    }
-    if let Some(v) = std::env::var_os("LOCALAPPDATA") {
-        protected.push(PathBuf::from(v));
-    }
-    if let Some(v) = std::env::var_os("APPDATA") {
-        protected.push(PathBuf::from(v));
-    }
-    if let Some(v) = std::env::var_os("ProgramData") {
-        protected.push(PathBuf::from(v));
-    }
-    if let Some(v) = std::env::var_os("ProgramFiles") {
-        protected.push(PathBuf::from(v));
-    }
-    if let Some(v) = std::env::var_os("ProgramFiles(x86)") {
-        protected.push(PathBuf::from(v));
-    }
-    for p in &protected {
-        if path == p || path.starts_with(p) {
-            return true;
+fn allowed_roots_for_category(category: &str) -> Vec<PathBuf> {
+    let mut roots: Vec<PathBuf> = Vec::new();
+    match category {
+        "temp" => {
+            if let Some(t) = std::env::var_os("TEMP") {
+                roots.push(PathBuf::from(t));
+            }
+            roots.push(system_root().join("Temp"));
         }
+        "browsers" => {
+            if let Some(l) = local_app_data() {
+                roots.push(l);
+            }
+            if let Some(r) = std::env::var_os("APPDATA").map(PathBuf::from) {
+                roots.push(r);
+            }
+        }
+        "update" => {
+            roots.push(system_root().join("SoftwareDistribution").join("Download"));
+        }
+        "crash" => {
+            if let Some(l) = local_app_data() {
+                roots.push(l.join("CrashDumps"));
+                roots.push(l.join("D3DSCache"));
+                roots.push(l.join("NVIDIA").join("DXCache"));
+            }
+            roots.push(system_root().join("Minidump"));
+        }
+        _ => {}
     }
-    false
+    roots
 }
 
-fn is_safe_cleanup_path(path: &Path) -> bool {
-    if path.parent().is_none() {
+fn is_allowed_cleanup_target(item: &CleanupItem) -> bool {
+    if item.category == "recycle" && item.kind == "recycle" {
+        return true;
+    }
+    let path = PathBuf::from(&item.path);
+    if is_excluded(&path) {
         return false;
     }
-    if path.components().count() < 4 {
+    let roots = allowed_roots_for_category(&item.category);
+    if roots.is_empty() {
         return false;
     }
-    // Canonicalize to defeat relative-path tricks and symlink tricks.
-    let canon = match canonicalize_safe(path) {
-        Some(c) => c,
-        None => return false,
-    };
-    if is_protected(&canon) {
-        return false;
-    }
-    // Also reject if the original (non-canonical) path is inside a protected root.
-    if is_protected(path) {
-        return false;
-    }
-    true
-}
-
-fn move_to_purge_bin(path: &Path) -> Result<PathBuf, String> {
-    let purge_dir = purge_bin_dir().ok_or_else(|| "Could not locate LOCALAPPDATA".to_string())?;
-    fs::create_dir_all(&purge_dir)
-        .map_err(|e| format!("Could not create purge bin: {e}"))?;
-    let file_name = path
+    let leaf = path
         .file_name()
         .and_then(|n| n.to_str())
-        .unwrap_or("item");
-    let unique = format!(
-        "{}_{}",
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0),
-        file_name
-    );
-    let dest = purge_dir.join(unique);
-    fs::rename(path, &dest).map_err(|e| format!("Could not move to purge bin: {e}"))?;
-    Ok(dest)
+        .unwrap_or("")
+        .to_lowercase();
+    if item.category == "browsers" && !matches!(leaf.as_str(), "cache" | "code cache" | "gpucache" | "cache2") {
+        return false;
+    }
+    roots
+        .iter()
+        .any(|root| validate_allowed_target(&path, root, false).is_ok())
 }
 
-pub fn clean(items: &[CleanupItem]) -> CleanReport {
+pub fn clean(items: &[CleanupItem], progress: &Progress) -> CleanReport {
+    set_exclusions_from_settings();
     let mut report = CleanReport::default();
     let mut seen: HashSet<String> = HashSet::new();
+    let mut store = PurgeBinStore::load();
+    let total = items.len() as u64;
 
-    for item in items {
+    for (idx, item) in items.iter().enumerate() {
+        if progress.is_cancelled() {
+            report.cancelled = true;
+            break;
+        }
+        progress.emit(
+            "Moving items to Purge Bin",
+            idx as u64,
+            Some(total),
+            Some(report.freed_bytes),
+            Some(&item.label),
+        );
         if !seen.insert(item.id.clone()) {
             continue;
         }
@@ -456,20 +537,19 @@ pub fn clean(items: &[CleanupItem]) -> CleanReport {
             }
             continue;
         }
-        let path = PathBuf::from(&item.path);
-        if !path.exists() {
-            continue;
-        }
-        if !is_safe_cleanup_path(&path) {
+        if !is_allowed_cleanup_target(item) {
             report.failed_count += 1;
             if report.errors.len() < 30 {
                 report.errors.push(format!("Refused unsafe path: {}", item.path));
             }
             continue;
         }
-        // Move to purge bin instead of permanent delete, so it can be undone.
-        match move_to_purge_bin(&path) {
-            Ok(_dest) => {
+        let path = PathBuf::from(&item.path);
+        if !path.exists() {
+            continue;
+        }
+        match store.move_in(&path, item.bytes, item.is_dir, &item.category, "cleanup") {
+            Ok(_entry) => {
                 report.freed_bytes = report.freed_bytes.saturating_add(item.bytes);
                 report.deleted_count += 1;
             }
@@ -482,7 +562,14 @@ pub fn clean(items: &[CleanupItem]) -> CleanReport {
         }
     }
 
+    if report.deleted_count > 0 || !store_is_empty(&store) {
+        store.save();
+    }
     report
+}
+
+fn store_is_empty(store: &PurgeBinStore) -> bool {
+    store.entries().is_empty()
 }
 
 #[cfg(windows)]
@@ -501,4 +588,9 @@ fn empty_recycle_bin() -> Result<(), String> {
             Err(format!("{r:?}"))
         }
     }
+}
+
+#[cfg(not(windows))]
+fn empty_recycle_bin() -> Result<(), String> {
+    Err("Not supported on this platform".into())
 }

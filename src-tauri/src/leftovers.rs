@@ -6,6 +6,11 @@ use walkdir::WalkDir;
 use winreg::enums::*;
 use winreg::RegKey;
 
+use crate::core::paths::{
+    is_excluded, is_reparse_point, set_exclusions_from_settings, validate_allowed_target,
+};
+use crate::core::purge_bin::PurgeBinStore;
+use crate::jobs::Progress;
 use crate::models::*;
 
 fn uninstall_roots() -> Vec<(RegKey, &'static str)> {
@@ -76,13 +81,9 @@ pub fn list_installed_apps() -> Vec<InstalledApp> {
     apps
 }
 
-fn hex_val(b: u8) -> bool {
-    b.is_ascii_alphanumeric()
-}
-
 fn normalize(s: &str) -> String {
     let lower = s.to_lowercase();
-    let filtered: Vec<u8> = lower.bytes().filter(|&b| hex_val(b)).collect();
+    let filtered: Vec<u8> = lower.bytes().filter(|&b| b.is_ascii_alphanumeric()).collect();
     String::from_utf8_lossy(&filtered).to_string()
 }
 
@@ -143,28 +144,43 @@ fn is_system_folder(norm: &str) -> bool {
             | "d3dscache"
             | "npmcache"
             | "nodemodules"
+            | "pc-cleaner"
     )
 }
 
-fn dir_stats(path: &Path) -> (u64, u64) {
+fn dir_stats(path: &Path, progress: &Progress, phase: &str) -> Option<(u64, u64)> {
     let mut bytes = 0u64;
     let mut files = 0u64;
-    for entry in WalkDir::new(path)
-        .follow_links(false)
-        .into_iter()
-        .filter_map(Result::ok)
-    {
+    let mut seen = 0u64;
+    for entry in WalkDir::new(path).follow_links(false).into_iter() {
+        if progress.is_cancelled() {
+            return None;
+        }
+        seen += 1;
+        if seen % 500 == 0 {
+            progress.emit(phase, seen, None, Some(bytes), None);
+        }
+        let entry = match entry {
+            Ok(e) => e,
+            Err(_) => continue,
+        };
+        if entry.path() != path && is_reparse_point(entry.path()) {
+            continue;
+        }
+        if entry.depth() == 0 {
+            continue;
+        }
         if entry.file_type().is_file() {
             if let Ok(md) = entry.metadata() {
-                bytes += md.len();
+                bytes = bytes.saturating_add(md.len());
                 files += 1;
             }
         }
     }
-    (bytes, files)
+    Some((bytes, files))
 }
 
-fn scan_roots() -> Vec<(String, PathBuf)> {
+pub fn scan_roots() -> Vec<(String, PathBuf)> {
     let mut roots: Vec<(String, PathBuf)> = Vec::new();
     if let Some(p) = std::env::var_os("APPDATA") {
         roots.push(("Roaming AppData".into(), PathBuf::from(p)));
@@ -183,34 +199,9 @@ fn scan_roots() -> Vec<(String, PathBuf)> {
     roots
 }
 
-fn purge_bin_dir() -> Option<PathBuf> {
-    std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .map(|p| p.join("PC-Cleaner").join("PurgeBin"))
-}
-
-fn move_to_purge_bin(path: &Path) -> Result<PathBuf, String> {
-    let purge_dir = purge_bin_dir().ok_or_else(|| "Could not locate LOCALAPPDATA".to_string())?;
-    fs::create_dir_all(&purge_dir)
-        .map_err(|e| format!("Could not create purge bin: {e}"))?;
-    let file_name = path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("item");
-    let unique = format!(
-        "{}_{}",
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0),
-        file_name
-    );
-    let dest = purge_dir.join(unique);
-    fs::rename(path, &dest).map_err(|e| format!("Could not move to purge bin: {e}"))?;
-    Ok(dest)
-}
-
-pub fn scan_leftovers() -> Vec<LeftoverItem> {
+pub fn scan_leftovers(progress: &Progress) -> Vec<LeftoverItem> {
+    set_exclusions_from_settings();
+    progress.phase("Reading installed applications");
     let apps = list_installed_apps();
     let mut known: Vec<String> = Vec::new();
     for app in &apps {
@@ -229,12 +220,23 @@ pub fn scan_leftovers() -> Vec<LeftoverItem> {
     let mut seen: HashSet<String> = HashSet::new();
 
     for (root_label, root_path) in scan_roots() {
+        if progress.is_cancelled() {
+            break;
+        }
+        let phase = format!("Scanning {root_label}");
+        progress.phase(&phase);
         let Ok(rd) = fs::read_dir(&root_path) else {
             continue;
         };
+        let mut count = 0u64;
         for entry in rd.flatten() {
+            if progress.is_cancelled() {
+                break;
+            }
+            count += 1;
+            progress.emit(&phase, count, None, None, Some(&root_label));
             let path = entry.path();
-            if !path.is_dir() {
+            if !path.is_dir() || is_reparse_point(&path) || is_excluded(&path) {
                 continue;
             }
             let name = entry.file_name().to_string_lossy().to_string();
@@ -255,7 +257,9 @@ pub fn scan_leftovers() -> Vec<LeftoverItem> {
             if !seen.insert(id.clone()) {
                 continue;
             }
-            let (bytes, files) = dir_stats(&path);
+            let Some((bytes, files)) = dir_stats(&path, progress, &phase) else {
+                break;
+            };
             if bytes < 64 * 1024 {
                 continue;
             }
@@ -276,32 +280,51 @@ pub fn scan_leftovers() -> Vec<LeftoverItem> {
     out
 }
 
-pub fn clean(items: &[LeftoverItem]) -> CleanReport {
+pub fn clean(items: &[LeftoverItem], progress: &Progress) -> CleanReport {
+    set_exclusions_from_settings();
     let mut report = CleanReport::default();
     let roots: Vec<PathBuf> = scan_roots().into_iter().map(|(_, p)| p).collect();
     let mut seen: HashSet<String> = HashSet::new();
+    let mut store = PurgeBinStore::load();
+    let total = items.len() as u64;
 
-    for item in items {
+    for (idx, item) in items.iter().enumerate() {
+        if progress.is_cancelled() {
+            report.cancelled = true;
+            break;
+        }
+        progress.emit(
+            "Moving leftovers to Purge Bin",
+            idx as u64,
+            Some(total),
+            Some(report.freed_bytes),
+            Some(&item.name),
+        );
         if !seen.insert(item.id.clone()) {
             continue;
         }
         let path = PathBuf::from(&item.path);
-        if !path.is_dir() {
+        if !path.is_dir() || is_reparse_point(&path) {
             continue;
         }
         let parent_ok = path
             .parent()
             .map(|p| roots.iter().any(|r| p == r.as_path()))
             .unwrap_or(false);
-        if !parent_ok {
+        let validated = parent_ok
+            && !is_excluded(&path)
+            && path
+                .parent()
+                .map(|parent| validate_allowed_target(&path, parent, false).is_ok())
+                .unwrap_or(false);
+        if !validated {
             report.failed_count += 1;
             if report.errors.len() < 30 {
                 report.errors.push(format!("Refused unsafe path: {}", item.path));
             }
             continue;
         }
-        // Move to purge bin instead of permanent delete, so it can be undone.
-        match move_to_purge_bin(&path) {
+        match store.move_in(&path, item.bytes, true, "leftover", "leftover") {
             Ok(_) => {
                 report.freed_bytes = report.freed_bytes.saturating_add(item.bytes);
                 report.deleted_count += 1;
@@ -314,6 +337,8 @@ pub fn clean(items: &[LeftoverItem]) -> CleanReport {
             }
         }
     }
-
+    if report.deleted_count > 0 {
+        store.save();
+    }
     report
 }

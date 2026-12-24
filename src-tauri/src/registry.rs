@@ -1,12 +1,13 @@
 use std::collections::HashSet;
-use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use winreg::enums::*;
 use winreg::RegKey;
 
+use crate::core::backup::{
+    create_backup, export_target, finalize_manifest, BackupManifest,
+};
+use crate::jobs::Progress;
 use crate::models::*;
 
 const UNINSTALL_KEYS: [(&str, &str); 3] = [
@@ -44,44 +45,20 @@ const APP_PATHS: [(&str, &str); 2] = [
     ),
 ];
 
-// Known-safe registry entries that should never be flagged as issues.
-// Format: (hive, key_path, optional_value_name). Empty value_name means the whole key is safe.
-const REGISTRY_WHITELIST: [(&str, &str, Option<&str>); 8] = [
-    // Windows core uninstall entries that may reference missing components by design
-    ("HKLM", "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall", None),
+// Individual safe Run values. Never whitelist an entire scan root.
+const SAFE_RUN_VALUES: [(&str, &str, &str); 2] = [
     (
-        "HKLM",
-        "SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall",
-        None,
+        "HKCU",
+        "Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+        "SecurityHealth",
     ),
     (
         "HKCU",
-        "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall",
-        None,
-    ),
-    // System startup entries managed by Windows
-    ("HKLM", "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run", None),
-    (
-        "HKLM",
-        "SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Run",
-        None,
-    ),
-    ("HKCU", "Software\\Microsoft\\Windows\\CurrentVersion\\Run", None),
-    // App Paths for built-in Windows executables
-    (
-        "HKLM",
-        "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths",
-        None,
-    ),
-    (
-        "HKCU",
-        "Software\\Microsoft\\Windows\\CurrentVersion\\App Paths",
-        None,
+        "Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+        "OneDrive",
     ),
 ];
 
-// Known-safe executable name patterns that are legitimate even if the file
-// is not present at the recorded path (e.g., resolves via PATH).
 const SAFE_EXE_NAMES: [&str; 16] = [
     "explorer.exe",
     "taskmgr.exe",
@@ -182,25 +159,12 @@ fn exe_name(p: &Path) -> Option<String> {
         .map(|s| s.to_lowercase())
 }
 
-fn is_whitelisted(hive_name: &str, key_path: &str, value_name: Option<&str>) -> bool {
-    for (wh_hive, wh_key, wh_val) in REGISTRY_WHITELIST {
-        if wh_hive != hive_name {
-            continue;
-        }
-        if !key_path.eq_ignore_ascii_case(wh_key) {
-            continue;
-        }
-        match (wh_val, value_name) {
-            (Some(vn), Some(vn2)) => {
-                if vn.eq_ignore_ascii_case(vn2) {
-                    return true;
-                }
-            }
-            (None, _) => return true,
-            _ => {}
-        }
-    }
-    false
+fn is_whitelisted(hive_name: &str, key_path: &str, value_name: &str) -> bool {
+    SAFE_RUN_VALUES.iter().any(|(h, k, v)| {
+        *h == hive_name
+            && k.eq_ignore_ascii_case(key_path)
+            && v.eq_ignore_ascii_case(value_name)
+    })
 }
 
 fn is_safe_exe(p: &Path) -> bool {
@@ -210,17 +174,28 @@ fn is_safe_exe(p: &Path) -> bool {
     }
 }
 
-pub fn scan() -> Vec<RegistryIssue> {
+pub fn scan(progress: &Progress) -> Vec<RegistryIssue> {
     let mut issues: Vec<RegistryIssue> = Vec::new();
     let mut seen_ids: HashSet<String> = HashSet::new();
 
     // 1. Orphaned uninstall entries
+    let phase = "Scanning uninstall entries";
+    progress.phase(phase);
     for (hive_name, key_path) in UNINSTALL_KEYS {
+        if progress.is_cancelled() {
+            return issues;
+        }
         let hive = hive_for(hive_name);
         let Ok(root) = hive.open_subkey(key_path) else {
             continue;
         };
+        let mut checked = 0u64;
         for sub_name in root.enum_keys().flatten() {
+            if progress.is_cancelled() {
+                return issues;
+            }
+            checked += 1;
+            progress.emit(phase, checked, None, None, None);
             let Ok(sub) = root.open_subkey(&sub_name) else {
                 continue;
             };
@@ -264,13 +239,21 @@ pub fn scan() -> Vec<RegistryIssue> {
     }
 
     // 2. Invalid startup entries
+    let phase = "Scanning startup entries";
+    progress.phase(phase);
     for (hive_name, key_path) in RUN_KEYS {
+        if progress.is_cancelled() {
+            return issues;
+        }
         let hive = hive_for(hive_name);
         let Ok(root) = hive.open_subkey(key_path) else {
             continue;
         };
         for (value_name, _v) in root.enum_values().flatten() {
-            if is_whitelisted(hive_name, key_path, Some(&value_name)) {
+            if progress.is_cancelled() {
+                return issues;
+            }
+            if is_whitelisted(hive_name, key_path, &value_name) {
                 continue;
             }
             let Ok(data) = root.get_value::<String, _>(&value_name) else {
@@ -298,14 +281,19 @@ pub fn scan() -> Vec<RegistryIssue> {
     }
 
     // 3. Orphaned App Paths
+    let phase = "Scanning App Paths";
+    progress.phase(phase);
     for (hive_name, key_path) in APP_PATHS {
+        if progress.is_cancelled() {
+            return issues;
+        }
         let hive = hive_for(hive_name);
         let Ok(root) = hive.open_subkey(key_path) else {
             continue;
         };
         for sub_name in root.enum_keys().flatten() {
-            if is_whitelisted(hive_name, key_path, None) {
-                continue;
+            if progress.is_cancelled() {
+                return issues;
             }
             let Ok(sub) = root.open_subkey(&sub_name) else {
                 continue;
@@ -352,7 +340,6 @@ fn split_key(key: &str) -> (&str, &str) {
 }
 
 fn is_valid_cleanup_key(hive_name: &str, key_path: &str) -> bool {
-    // Only allow cleanup within the known scan roots.
     for (hk, kp) in UNINSTALL_KEYS
         .iter()
         .chain(RUN_KEYS.iter())
@@ -368,33 +355,15 @@ fn is_valid_cleanup_key(hive_name: &str, key_path: &str) -> bool {
 pub fn clean(items: &[RegistryIssue]) -> CleanReport {
     let mut report = CleanReport::default();
 
-    let backup_dir = std::env::var_os("APPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir)
-        .join("PC-Cleaner")
-        .join("Backups")
-        .join(format!(
-            "registry-{}",
-            SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map(|d| d.as_secs())
-                .unwrap_or(0)
-        ));
-    let dir_ready = fs::create_dir_all(&backup_dir).is_ok();
-
+    let mut backup: Option<(PathBuf, BackupManifest)> = None;
     let mut backed_up: HashSet<String> = HashSet::new();
-    let mut backup_index = 0usize;
     let mut any_backup = false;
 
     for item in items {
-        // Reject any key path not under a known scan root.
         if !is_valid_cleanup_key(&item.hive, &item.key_path) {
             report.failed_count += 1;
             if report.errors.len() < 30 {
-                report.errors.push(format!(
-                    "Rejected unsafe registry key: {}",
-                    item.key_path
-                ));
+                report.errors.push(format!("Rejected unsafe registry key: {}", item.key_path));
             }
             continue;
         }
@@ -410,36 +379,37 @@ pub fn clean(items: &[RegistryIssue]) -> CleanReport {
         };
 
         if !backed_up.contains(&backup_target) {
-            if !dir_ready {
-                report.failed_count += 1;
-                if report.errors.len() < 30 {
-                    report.errors.push("Could not create backup folder; aborting.".into());
+            if backup.is_none() {
+                match create_backup("Registry cleanup") {
+                    Ok(pair) => backup = Some(pair),
+                    Err(e) => {
+                        report.failed_count += 1;
+                        if report.errors.len() < 30 {
+                            report.errors.push(format!("Could not create backup folder: {e}"));
+                        }
+                        break;
+                    }
                 }
-                break;
             }
-            backup_index += 1;
-            let file = backup_dir.join(format!("backup-{backup_index}.reg"));
-            let status = Command::new("reg")
-                .args([
-                    "export",
-                    &backup_target,
-                    &file.to_string_lossy(),
-                    "/y",
-                ])
-                .output();
-            let ok = matches!(&status, Ok(o) if o.status.success());
-            if !ok {
-                report.failed_count += 1;
-                if report.errors.len() < 30 {
-                    report.errors.push(format!(
-                        "Backup failed for {backup_target}; skipping its fix."
-                    ));
+            let export_result = match backup.as_mut() {
+                Some((dir, manifest)) => export_target(dir, manifest, &backup_target),
+                None => Err("Backup folder unavailable".into()),
+            };
+            backed_up.insert(backup_target.clone());
+            match export_result {
+                Ok(()) => {
+                    any_backup = true;
                 }
-                backed_up.insert(backup_target);
-                continue;
+                Err(e) => {
+                    report.failed_count += 1;
+                    if report.errors.len() < 30 {
+                        report.errors.push(format!(
+                            "Backup failed for {backup_target}; skipping its fix ({e})"
+                        ));
+                    }
+                    continue;
+                }
             }
-            any_backup = true;
-            backed_up.insert(backup_target);
         }
 
         let result: std::io::Result<()> = match &item.value_name {
@@ -471,8 +441,11 @@ pub fn clean(items: &[RegistryIssue]) -> CleanReport {
         }
     }
 
-    if any_backup {
-        report.backup_path = Some(backup_dir.to_string_lossy().to_string());
+    if let Some((dir, manifest)) = backup {
+        finalize_manifest(&dir, &manifest);
+        if any_backup {
+            report.backup_path = Some(dir.to_string_lossy().to_string());
+        }
     }
 
     report

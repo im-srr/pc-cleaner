@@ -2,6 +2,13 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
+pub struct JobResult<T> {
+    pub data: T,
+    pub cancelled: bool,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
 pub struct CpuStats {
     pub brand: String,
     pub usage: f32,
@@ -112,6 +119,7 @@ pub struct CleanReport {
     pub failed_count: u64,
     pub errors: Vec<String>,
     pub backup_path: Option<String>,
+    pub cancelled: bool,
 }
 
 #[derive(Serialize, Clone, Debug)]
