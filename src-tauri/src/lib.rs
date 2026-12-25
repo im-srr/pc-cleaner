@@ -15,6 +15,7 @@ mod settings;
 mod startup;
 mod store_apps;
 mod system;
+mod tweaks;
 mod updates;
 
 use core::backup::{
@@ -522,6 +523,31 @@ fn open_startup_location(item: startup::StartupItem) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn list_tweaks() -> Vec<tweaks::TweakItem> {
+    tweaks::list_tweaks()
+}
+
+#[tauri::command]
+fn apply_tweak(id: String) -> Result<(), String> {
+    tweaks::apply_tweak(&id)
+}
+
+#[tauri::command]
+fn revert_tweak(id: String) -> Result<(), String> {
+    tweaks::revert_tweak(&id)
+}
+
+#[tauri::command]
+fn set_power_plan(plan: String) -> Result<(), String> {
+    tweaks::set_power_plan(&plan)
+}
+
+#[tauri::command]
+fn revert_all_tweaks() -> Result<(), String> {
+    tweaks::revert_all_tweaks()
+}
+
+#[tauri::command]
 fn list_registry_backups() -> Vec<RegistryBackupInfo> {
     list_backups()
 }
@@ -579,6 +605,11 @@ pub fn run() {
             set_startup_enabled,
             remove_startup,
             open_startup_location,
+            list_tweaks,
+            apply_tweak,
+            revert_tweak,
+            set_power_plan,
+            revert_all_tweaks,
             uninstall_app,
             scan_leftovers_for_app,
             list_store_apps,

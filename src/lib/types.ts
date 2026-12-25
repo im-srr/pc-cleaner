@@ -247,6 +247,7 @@ export interface ClutterDeleteItem {
 	category: string;
 }
 
+<<<<<<< HEAD
 export interface DuplicateFile {
 	name: string;
 	path: string;
@@ -278,6 +279,20 @@ export interface FolderAnalysis {
 	children: FolderChild[];
 }
 
+export type TweakRisk = 'safe' | 'caution' | 'admin';
+
+export interface TweakItem {
+	id: string;
+	title: string;
+	description: string;
+	category: string;
+	risk: TweakRisk;
+	requiresAdmin: boolean;
+	applied: boolean;
+	currentValue: string;
+	detail: string;
+}
+
 export type PageId =
 	| 'smartcare'
 	| 'cleanup'
@@ -285,6 +300,7 @@ export type PageId =
 	| 'clutter'
 	| 'startup'
 	| 'performance'
+	| 'tweaks'
 	| 'registry'
 	| 'purgebin'
 	| 'activity'
