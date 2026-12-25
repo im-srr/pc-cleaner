@@ -190,6 +190,23 @@ export interface UpdateInfo {
 	releaseUrl: string;
 }
 
+export interface StoreApp {
+	name: string;
+	packageName: string;
+	fullName: string;
+	publisher: string;
+	version: string;
+}
+
+export interface BloatwareEntry {
+	packageName: string;
+	displayName: string;
+	description: string;
+	category: string;
+	installed: boolean;
+	fullName: string | null;
+}
+
 export interface StartupItem {
 	id: string;
 	name: string;

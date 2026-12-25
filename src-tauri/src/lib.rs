@@ -12,6 +12,7 @@ mod profile;
 mod registry;
 mod settings;
 mod startup;
+mod store_apps;
 mod system;
 mod updates;
 
@@ -392,6 +393,38 @@ async fn scan_leftovers_for_app(
 }
 
 #[tauri::command]
+async fn list_store_apps() -> Result<Vec<store_apps::StoreApp>, String> {
+    tauri::async_runtime::spawn_blocking(store_apps::list_store_apps)
+        .await
+        .map_err(|e| format!("Could not list Store apps: {e}"))
+}
+
+#[tauri::command]
+async fn list_bloatware() -> Result<Vec<store_apps::BloatwareEntry>, String> {
+    tauri::async_runtime::spawn_blocking(store_apps::list_bloatware)
+        .await
+        .map_err(|e| format!("Could not read bloatware catalog: {e}"))
+}
+
+#[tauri::command]
+async fn remove_bloatware(package_name: String) -> Result<String, String> {
+    let name = tauri::async_runtime::spawn_blocking(move || store_apps::remove_bloatware(&package_name))
+        .await
+        .map_err(|e| format!("Bloatware removal failed: {e}"))??;
+    activity::append(
+        "bloatware",
+        &format!("Removed {name}"),
+        "Removed a preinstalled Store app (per-user, reinstallable from Microsoft Store)",
+        0,
+        1,
+        None,
+        Vec::new(),
+    );
+    activity::trim_if_needed();
+    Ok(name)
+}
+
+#[tauri::command]
 fn list_startup() -> Vec<startup::StartupItem> {
     startup::list()
 }
@@ -475,6 +508,9 @@ pub fn run() {
             open_startup_location,
             uninstall_app,
             scan_leftovers_for_app,
+            list_store_apps,
+            list_bloatware,
+            remove_bloatware,
         ])
         .setup(|app| {
             if cfg!(debug_assertions) {

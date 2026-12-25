@@ -11,15 +11,15 @@
 	import SegmentedControl from '../ui/SegmentedControl.svelte';
 	import JobProgress from '../ui/JobProgress.svelte';
 	import Dialog from '../ui/Dialog.svelte';
-	import { cleanLeftovers, listInstalledApps, newJobId, scanLeftovers, scanLeftoversForApp, uninstallApp } from '../api';
+	import { cleanLeftovers, listBloatware, listInstalledApps, listStoreApps, newJobId, removeBloatware, scanLeftovers, scanLeftoversForApp, uninstallApp } from '../api';
 	import { jobs } from '../stores/jobs.svelte';
 	import { toasts } from '../stores/toasts.svelte';
 	import { formatBytes } from '../format';
-	import type { InstalledApp, LeftoverItem, PageId } from '../types';
+	import type { BloatwareEntry, InstalledApp, LeftoverItem, PageId, StoreApp } from '../types';
 
 	let { navigate }: { navigate: (page: PageId) => void } = $props();
 
-	let tab = $state<'apps' | 'leftovers'>('apps');
+	let tab = $state<'apps' | 'leftovers' | 'store'>('apps');
 	let apps = $state<InstalledApp[]>([]);
 	let appsLoading = $state(false);
 	let appSearch = $state('');
@@ -36,6 +36,12 @@
 	let uninstalling = $state(false);
 	let uninstallNote = $state('');
 	let targetedName = $state('');
+	let storeApps = $state<StoreApp[]>([]);
+	let bloatware = $state<BloatwareEntry[]>([]);
+	let storeLoading = $state(false);
+	let bloatTarget = $state<BloatwareEntry | null>(null);
+	let removingBloat = $state(false);
+	let installedBloat = $derived(bloatware.filter((b) => b.installed));
 
 	let filteredApps = $derived(
 		appSearch.trim()
@@ -65,6 +71,43 @@
 			toasts.error('Could not load installed applications', String(e));
 		} finally {
 			appsLoading = false;
+		}
+	}
+
+	async function loadStore() {
+		storeLoading = true;
+		try {
+			const [store, bloat] = await Promise.all([listStoreApps(), listBloatware()]);
+			storeApps = store;
+			bloatware = bloat;
+		} catch (e) {
+			toasts.error('Could not read Windows Store packages', String(e));
+		} finally {
+			storeLoading = false;
+		}
+	}
+
+	function switchTab(next: 'apps' | 'leftovers' | 'store') {
+		tab = next;
+		if (next === 'store' && storeApps.length === 0 && !storeLoading) loadStore();
+	}
+
+	async function confirmRemoveBloat() {
+		const item = bloatTarget;
+		bloatTarget = null;
+		if (!item || removingBloat) return;
+		removingBloat = true;
+		try {
+			const removed = await removeBloatware(item.packageName);
+			toasts.success(
+				`Removed ${removed}`,
+				'Removed for this user. You can reinstall it from Microsoft Store if needed.',
+			);
+			await loadStore();
+		} catch (e) {
+			toasts.error('Could not remove app', String(e));
+		} finally {
+			removingBloat = false;
 		}
 	}
 
@@ -184,6 +227,8 @@
 >
 	{#if tab === 'apps'}
 		<Button variant="secondary" icon="refresh" loading={appsLoading} onclick={loadApps}>Refresh</Button>
+	{:else if tab === 'store'}
+		<Button variant="secondary" icon="refresh" loading={storeLoading} onclick={loadStore}>Refresh</Button>
 	{:else}
 		<Button
 			variant={scanning ? 'secondary' : 'primary'}
@@ -198,10 +243,12 @@
 
 <div class="tabs">
 	<SegmentedControl
-		bind:value={tab}
+		value={tab}
+		onChange={switchTab}
 		options={[
 			{ value: 'apps', label: 'Installed apps', icon: 'apps' },
 			{ value: 'leftovers', label: 'Leftover Finder', icon: 'folder' },
+			{ value: 'store', label: 'Store & bloatware', icon: 'grid' },
 		]}
 	/>
 </div>
@@ -267,6 +314,60 @@
 			</div>
 		{/if}
 	</Card>
+{:else if tab === 'store'}
+	<div class="note">
+		<Icon name="info" size={15} />
+		<span>Store packages are read and removed through native Windows package APIs — no PowerShell. Only the curated bloatware list can be removed; everything stays reinstallable from Microsoft Store.</span>
+	</div>
+	<div class="toolbar">
+		<div class="toolbar-left">
+			<span class="count">{installedBloat.length} preinstalled app{installedBloat.length === 1 ? '' : 's'} from the curated list installed</span>
+		</div>
+	</div>
+	{#if storeLoading && storeApps.length === 0}
+		<Card>
+			<div class="loading-row"><span class="spinner"></span> Reading Windows Store packages…</div>
+		</Card>
+	{:else}
+		<div class="store-grid">
+			<Card padding="none">
+				<div class="group-head"><h2>Bloatware</h2><span class="count">Curated &amp; safe list</span></div>
+				{#if installedBloat.length === 0}
+					<EmptyState icon="shield-check" compact title="No curated bloatware detected" description="None of the preinstalled apps in our safe allowlist are installed for this user." />
+				{:else}
+					<div class="bloat-list">
+						{#each installedBloat as item (item.packageName)}
+							<div class="bloat-row">
+								<span class="folder-icon"><Icon name="apps" size={17} /></span>
+								<div class="item-info">
+									<div class="item-name">{item.displayName} <Badge variant="neutral">{item.category}</Badge></div>
+									<div class="item-path">{item.description}</div>
+								</div>
+								<Button variant="ghost" size="sm" icon="trash" disabled={removingBloat} onclick={() => (bloatTarget = item)}>Remove</Button>
+							</div>
+						{/each}
+					</div>
+				{/if}
+			</Card>
+
+			<Card padding="none">
+				<div class="group-head"><h2>Store apps</h2><span class="count">{storeApps.length} packages</span></div>
+				<div class="store-list">
+					{#each storeApps as app (app.fullName)}
+						<div class="bloat-row">
+							<span class="folder-icon"><Icon name="grid" size={16} /></span>
+							<div class="item-info">
+								<div class="item-name">{app.name}</div>
+								<div class="item-path mono">{app.packageName} · {app.version}{app.publisher ? ` · ${app.publisher}` : ''}</div>
+							</div>
+						</div>
+					{:else}
+						<EmptyState icon="grid" compact title="No Store packages found" description="No MSIX/Store packages are installed for this user." />
+					{/each}
+				</div>
+			</Card>
+		</div>
+	{/if}
 {:else}
 	{#if scanning || jobId}
 		<JobProgress {jobId} fallbackPhase="Scanning leftover folders" />
@@ -350,6 +451,18 @@
 		</div>
 	</div>
 {/if}
+
+<Dialog
+	open={bloatTarget !== null}
+	title={bloatTarget ? `Remove ${bloatTarget.displayName}?` : ''}
+	message={bloatTarget
+		? `${bloatTarget.description} This removes the app for your user account only; you can reinstall it from Microsoft Store.`
+		: ''}
+	confirmLabel="Remove app"
+	danger
+	onCancel={() => (bloatTarget = null)}
+	onConfirm={confirmRemoveBloat}
+/>
 
 <Dialog
 	open={uninstallTarget !== null}
@@ -618,6 +731,53 @@
 		border-radius: var(--radius-lg);
 		box-shadow: var(--shadow-2);
 		animation: barUp var(--dur-base) var(--ease-out);
+	}
+
+	.store-grid {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+		gap: var(--space-4);
+		align-items: start;
+	}
+
+	.group-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		padding: 13px 18px;
+		border-bottom: 1px solid var(--hairline);
+	}
+
+	.group-head h2 {
+		font-size: var(--text-body);
+		font-weight: 600;
+	}
+
+	.bloat-list,
+	.store-list {
+		display: flex;
+		flex-direction: column;
+		max-height: 520px;
+		overflow-y: auto;
+	}
+
+	.bloat-row {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		padding: 11px 18px;
+		border-bottom: 1px solid var(--hairline);
+	}
+
+	.bloat-row:last-child {
+		border-bottom: none;
+	}
+
+	@media (max-width: 1000px) {
+		.store-grid {
+			grid-template-columns: 1fr;
+		}
 	}
 
 	.ab-info {
