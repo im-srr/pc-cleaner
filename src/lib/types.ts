@@ -259,7 +259,6 @@ export interface ClutterDeleteItem {
 	category: string;
 }
 
-<<<<<<< HEAD
 export interface DuplicateFile {
 	name: string;
 	path: string;
