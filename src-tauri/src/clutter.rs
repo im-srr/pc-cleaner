@@ -233,65 +233,72 @@ pub fn scan_dev_caches(progress: &Progress) -> Vec<ClutterItem> {
         return out;
     }
 
-    // Abandoned node_modules folders in common project locations (depth-limited, cancellable).
+    // Abandoned node_modules folders in common project locations (bounded depth, cancellable).
     if let Some(profile) = user_profile() {
         let phase = "Searching for node_modules folders";
         progress.phase(phase);
         let project_dirs = ["Projects", "Source", "source", "dev", "Dev", "Code", "code", "Documents\\GitHub"];
         for rel in project_dirs {
+            if progress.is_cancelled() {
+                break;
+            }
             let dir = profile.join(rel);
             if !dir.is_dir() {
                 continue;
             }
-            for entry in WalkDir::new(&dir)
-                .max_depth(4)
-                .follow_links(false)
-                .into_iter()
-                .filter_entry(|e| {
-                    let name = e.file_name().to_string_lossy();
-                    if e.depth() > 0 && (name == ".git" || name == "node_modules") {
-                        return false;
-                    }
-                    !(e.depth() > 0 && is_reparse_point(e.path()))
-                })
-            {
-                if progress.is_cancelled() {
-                    break;
-                }
-                let Ok(e) = entry else { continue };
-                if e.depth() == 0 || e.file_type().is_dir() {
-                    continue;
-                }
-                // WalkDir filter_entry prevents descending into node_modules; find siblings instead.
-                let _ = e;
-            }
-            // Direct shallow scan for node_modules children without descending into them.
-            for depth_root in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
-                let candidate = depth_root.path().join("node_modules");
-                if candidate.is_dir() && !is_reparse_point(&candidate) && !is_excluded(&candidate) {
-                    if let Some(bytes) = dir_bytes(&candidate, progress, phase) {
-                        if bytes >= 10 * 1024 * 1024 {
-                            out.push(ClutterItem {
-                                id: candidate.to_string_lossy().to_string(),
-                                name: format!(
-                                    "{} / node_modules",
-                                    depth_root.file_name().to_string_lossy()
-                                ),
-                                path: candidate.to_string_lossy().to_string(),
-                                bytes,
-                                category: "node_modules".into(),
-                                detail: "Needs `npm install` to rebuild if you still work on this project".into(),
-                                is_dir: true,
-                            });
-                        }
-                    }
-                }
-            }
+            find_node_modules(&dir, 1, 4, progress, phase, &mut out);
         }
     }
     out.sort_by(|a, b| b.bytes.cmp(&a.bytes));
     out.truncate(CAP);
     out
+}
+
+fn find_node_modules(
+    dir: &Path,
+    depth: usize,
+    max_depth: usize,
+    progress: &Progress,
+    phase: &str,
+    out: &mut Vec<ClutterItem>,
+) {
+    if progress.is_cancelled() || depth > max_depth {
+        return;
+    }
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in rd.flatten() {
+        if progress.is_cancelled() {
+            return;
+        }
+        let path = entry.path();
+        if !path.is_dir() || is_reparse_point(&path) || is_excluded(&path) {
+            continue;
+        }
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name == "node_modules" {
+            if let Some(bytes) = dir_bytes(&path, progress, phase) {
+                if bytes >= 10 * 1024 * 1024 {
+                    let project = dir.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                    out.push(ClutterItem {
+                        id: path.to_string_lossy().to_string(),
+                        name: format!("{project} / node_modules"),
+                        path: path.to_string_lossy().to_string(),
+                        bytes,
+                        category: "node_modules".into(),
+                        detail: "Needs `npm install` to rebuild if you still work on this project".into(),
+                        is_dir: true,
+                    });
+                }
+            }
+            continue; // never descend inside node_modules
+        }
+        if name.starts_with('.') || matches!(name.as_str(), "target" | "build" | "dist" | "vendor") {
+            continue;
+        }
+        find_node_modules(&path, depth + 1, max_depth, progress, phase, out);
+    }
 }
 
 fn allowed_delete_target(item: &ClutterDeleteItem) -> Result<PathBuf, String> {
