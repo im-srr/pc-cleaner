@@ -116,4 +116,10 @@ export const removeStartup = (item: import('./types').StartupItem) =>
 export const openStartupLocation = (item: import('./types').StartupItem) =>
 	invoke<void>('open_startup_location', { item });
 
+export const scanClutter = (kind: 'large' | 'dev' | 'installers', jobId: string) =>
+	invoke<JobResult<import('./types').ClutterItem[]>>('scan_clutter', { kind, jobId });
+
+export const deleteClutter = (items: import('./types').ClutterDeleteItem[], jobId: string) =>
+	invoke<import('./types').CleanReport>('delete_clutter', { items, jobId });
+
 export const checkUpdates = () => invoke<import('./types').UpdateInfo>('check_updates');
