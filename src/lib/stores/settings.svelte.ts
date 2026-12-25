@@ -1,4 +1,4 @@
-import { getSettings, profileDetect, setSettings } from '../api';
+import { getSettings, profileDetect, setSettings, taskbarConfigure } from '../api';
 import type { AppSettings, ProfileInfo } from '../types';
 
 const DEFAULTS: AppSettings = {
@@ -10,10 +10,23 @@ const DEFAULTS: AppSettings = {
 	purgeBinRetentionDays: 30,
 	excludedPaths: [],
 	unusedAppMonths: 6,
+	taskbarEnabled: false,
+	taskbarIntervalMs: 2000,
+	taskbarClickThrough: true,
+	taskbarMetrics: {
+		showNetwork: true,
+		showCpu: true,
+		showGpu: true,
+		showMem: true,
+		showDisk: true,
+	},
 };
 
 class SettingsStore {
-	value = $state<AppSettings>({ ...DEFAULTS });
+	value = $state<AppSettings>({
+		...DEFAULTS,
+		taskbarMetrics: { ...DEFAULTS.taskbarMetrics },
+	});
 	profile = $state<ProfileInfo | null>(null);
 	loaded = $state(false);
 	private listenersBound = false;
@@ -22,7 +35,11 @@ class SettingsStore {
 		if (this.loaded) return;
 		try {
 			const [settings, profile] = await Promise.all([getSettings(), profileDetect()]);
-			this.value = settings;
+			this.value = {
+				...DEFAULTS,
+				...settings,
+				taskbarMetrics: { ...DEFAULTS.taskbarMetrics, ...settings.taskbarMetrics },
+			};
 			this.profile = profile;
 		} catch (e) {
 			console.error('Failed to load settings', e);
@@ -72,6 +89,11 @@ class SettingsStore {
 			const saved = await setSettings(next);
 			this.value = saved;
 			this.apply();
+			try {
+				await taskbarConfigure(saved);
+			} catch (e) {
+				console.error('Failed to configure taskbar monitor', e);
+			}
 			if (patch.performanceProfile) {
 				this.profile = await profileDetect();
 				this.apply();

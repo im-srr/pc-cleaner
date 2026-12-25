@@ -16,6 +16,7 @@ mod startup;
 mod store_apps;
 mod system;
 mod tweaks;
+mod taskbar;
 mod updates;
 
 use core::backup::{
@@ -27,10 +28,12 @@ use models::*;
 use profile::ProfileInfo;
 use settings::AppSettings;
 use system::MonitorService;
+use taskbar::TaskbarManager;
 
 pub struct AppState {
     pub jobs: JobManager,
     pub monitor: MonitorService,
+    pub taskbar: TaskbarManager,
 }
 
 impl AppState {
@@ -38,6 +41,7 @@ impl AppState {
         Self {
             jobs: JobManager::new(),
             monitor: MonitorService::new(),
+            taskbar: TaskbarManager::new(),
         }
     }
 }
@@ -308,7 +312,16 @@ fn get_settings() -> AppSettings {
 fn set_settings(settings: AppSettings, state: State<'_, AppState>) -> Result<AppSettings, String> {
     let saved = settings::save(settings)?;
     state.monitor.set_interval_ms(saved.monitor_interval_ms);
+    state.taskbar.configure(&saved);
     Ok(saved)
+}
+
+/// Applies taskbar overlay settings to the running native overlay without
+/// writing the settings file (set_settings already persists and applies).
+#[tauri::command]
+fn taskbar_configure(settings: AppSettings, state: State<'_, AppState>) -> Result<(), String> {
+    state.taskbar.configure(&settings);
+    Ok(())
 }
 
 #[tauri::command]
@@ -570,7 +583,7 @@ fn restore_registry_backup(id: String) -> Result<(), String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .manage(AppState::new())
         .invoke_handler(tauri::generate_handler![
             scan_cleanup,
@@ -591,6 +604,7 @@ pub fn run() {
             prune_purge_bin,
             get_settings,
             set_settings,
+            taskbar_configure,
             profile_detect,
             list_activity,
             clear_activity,
@@ -629,11 +643,18 @@ pub fn run() {
                 )?;
             }
             let settings = settings::load();
-            app.state::<AppState>()
-                .monitor
-                .set_interval_ms(settings.monitor_interval_ms);
+            let state = app.state::<AppState>();
+            state.monitor.set_interval_ms(settings.monitor_interval_ms);
+            // Starts the optional taskbar overlay when it is enabled in the
+            // stored settings; otherwise the taskbar worker stays idle.
+            state.taskbar.configure(&settings);
             Ok(())
         })
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())
         .expect("error while building tauri application");
+    app.run(|app_handle, event| {
+        if let tauri::RunEvent::Exit = event {
+            app_handle.state::<AppState>().taskbar.stop();
+        }
+    });
 }
