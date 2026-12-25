@@ -13,18 +13,21 @@ use crate::core::purge_bin::PurgeBinStore;
 use crate::jobs::Progress;
 use crate::models::*;
 
-fn uninstall_roots() -> Vec<(RegKey, &'static str)> {
+fn uninstall_roots() -> Vec<(RegKey, &'static str, &'static str)> {
     vec![
         (
             RegKey::predef(HKEY_LOCAL_MACHINE),
+            "HKLM",
             "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall",
         ),
         (
             RegKey::predef(HKEY_LOCAL_MACHINE),
+            "HKLM",
             "SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall",
         ),
         (
             RegKey::predef(HKEY_CURRENT_USER),
+            "HKCU",
             "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall",
         ),
     ]
@@ -34,7 +37,7 @@ pub fn list_installed_apps() -> Vec<InstalledApp> {
     let mut apps = Vec::new();
     let mut seen: HashSet<(String, String)> = HashSet::new();
 
-    for (hive, path) in uninstall_roots() {
+    for (hive, hive_name, path) in uninstall_roots() {
         let Ok(root) = hive.open_subkey(path) else {
             continue;
         };
@@ -66,7 +69,12 @@ pub fn list_installed_apps() -> Vec<InstalledApp> {
             if !seen.insert((display.to_lowercase(), version.clone())) {
                 continue;
             }
+            let key_path = format!("{path}\\{sub_name}");
             apps.push(InstalledApp {
+                id: format!("{hive_name}|{key_path}"),
+                hive: hive_name.to_string(),
+                key_path,
+                requires_admin: hive_name == "HKLM",
                 name: display,
                 version,
                 publisher,
@@ -281,12 +289,134 @@ pub fn scan_leftovers(progress: &Progress) -> Vec<LeftoverItem> {
                 bytes,
                 file_count: files,
                 reason: "No matching installed application found".into(),
+                confidence: "Medium".into(),
             });
         }
     }
-
     out.sort_by(|a, b| b.bytes.cmp(&a.bytes));
     out.truncate(120);
+    out
+}
+
+fn norm_filename(s: &str) -> String {
+    let mut out = String::new();
+    for ch in s.to_lowercase().chars() {
+        if ch.is_ascii_alphanumeric() {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+pub fn scan_targeted(
+    name: &str,
+    publisher: &str,
+    install_location: &str,
+    progress: &Progress,
+) -> Vec<LeftoverItem> {
+    set_exclusions_from_settings();
+    let name_norm = normalize(name);
+    let name_tokens: Vec<String> = tokens(name)
+        .into_iter()
+        .filter(|t| t.len() >= 4)
+        .collect();
+    let publisher_tokens: Vec<String> = tokens(publisher)
+        .into_iter()
+        .filter(|t| t.len() >= 4)
+        .collect();
+    let location_tokens: Vec<String> = if install_location.is_empty() {
+        Vec::new()
+    } else {
+        Path::new(install_location)
+            .file_name()
+            .map(|n| tokens(&n.to_string_lossy()))
+            .unwrap_or_default()
+    };
+
+    // Legacy for old tokens helper; exact compare done below.
+    let _ = &name_norm;
+    // Skip folders that still belong to a remaining installed application.
+    let remaining: Vec<String> = list_installed_apps()
+        .into_iter()
+        .flat_map(|a| {
+            let mut t = tokens(&a.name);
+            t.extend(tokens(&a.publisher));
+            t
+        })
+        .collect();
+
+    let mut out: Vec<LeftoverItem> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    for (root_label, root_path) in scan_roots() {
+        if progress.is_cancelled() {
+            break;
+        }
+        let phase = format!("Scanning {root_label}");
+        progress.phase(&phase);
+        let Ok(rd) = fs::read_dir(&root_path) else {
+            continue;
+        };
+        for entry in rd.flatten() {
+            if progress.is_cancelled() {
+                break;
+            }
+            let path = entry.path();
+            if !path.is_dir() || is_reparse_point(&path) || is_excluded(&path) {
+                continue;
+            }
+            let folder_name = entry.file_name().to_string_lossy().to_string();
+            let norm = normalize(&folder_name);
+            if norm.len() < 3 || is_system_folder(&norm) {
+                continue;
+            }
+            if remaining.iter().any(|t| t == &norm || t.contains(&norm) || norm.contains(t.as_str())) {
+                continue;
+            }
+            let exact = norm == normalize(name) || norm == norm_filename(name);
+            let strong_name = name_tokens
+                .iter()
+                .any(|t| t == &norm || (norm.len() >= 4 && t.contains(&norm)) || norm.contains(t.as_str()));
+            let location_match = location_tokens.iter().any(|t| t == &norm || norm.contains(t.as_str()));
+            let weak_publisher = publisher_tokens
+                .iter()
+                .any(|t| t == &norm || norm.contains(t.as_str()));
+            let confidence = if exact || (strong_name && location_match) {
+                "High"
+            } else if strong_name || location_match {
+                "Medium"
+            } else if weak_publisher {
+                "Low"
+            } else {
+                continue;
+            };
+            let id = path.to_string_lossy().to_string();
+            if !seen.insert(id.clone()) {
+                continue;
+            }
+            let Some((bytes, files)) = dir_stats(&path, progress, &phase) else {
+                break;
+            };
+            if bytes < 16 * 1024 {
+                continue;
+            }
+            out.push(LeftoverItem {
+                id,
+                name: folder_name,
+                path: path.to_string_lossy().to_string(),
+                root: root_label.clone(),
+                bytes,
+                file_count: files,
+                reason: match confidence {
+                    "High" => "Exact name match with the uninstalled application".into(),
+                    "Medium" => "Name or install folder matched the uninstalled application".into(),
+                    _ => "Publisher match only - review carefully".into(),
+                },
+                confidence: confidence.to_string(),
+            });
+        }
+    }
+    out.sort_by(|a, b| b.bytes.cmp(&a.bytes));
+    out.truncate(100);
     out
 }
 

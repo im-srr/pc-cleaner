@@ -43,6 +43,14 @@ export const cleanRegistry = (items: RegistryIssue[], isAdmin: boolean) =>
 
 export const listInstalledApps = () => invoke<InstalledApp[]>('list_installed_apps');
 
+export const uninstallApp = (hive: string, keyPath: string) =>
+	invoke<string>('uninstall_app', { hive, keyPath });
+
+export const scanLeftoversForApp = (
+	request: { name: string; publisher: string; installLocation: string },
+	jobId: string,
+) => invoke<JobResult<LeftoverItem[]>>('scan_leftovers_for_app', { request, jobId });
+
 export const getSystemStats = () => invoke<SystemStats | null>('get_system_stats');
 
 export const getTopProcesses = (limit: number) =>

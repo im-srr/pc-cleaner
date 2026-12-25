@@ -11,7 +11,7 @@
 	import SegmentedControl from '../ui/SegmentedControl.svelte';
 	import JobProgress from '../ui/JobProgress.svelte';
 	import Dialog from '../ui/Dialog.svelte';
-	import { cleanLeftovers, listInstalledApps, newJobId, scanLeftovers } from '../api';
+	import { cleanLeftovers, listInstalledApps, newJobId, scanLeftovers, scanLeftoversForApp, uninstallApp } from '../api';
 	import { jobs } from '../stores/jobs.svelte';
 	import { toasts } from '../stores/toasts.svelte';
 	import { formatBytes } from '../format';
@@ -32,6 +32,10 @@
 	let confirmOpen = $state(false);
 	let cleaning = $state(false);
 	let pending = $state<LeftoverItem[]>([]);
+	let uninstallTarget = $state<InstalledApp | null>(null);
+	let uninstalling = $state(false);
+	let uninstallNote = $state('');
+	let targetedName = $state('');
 
 	let filteredApps = $derived(
 		appSearch.trim()
@@ -96,6 +100,55 @@
 		selected = next;
 	}
 
+	async function confirmUninstall() {
+		const app = uninstallTarget;
+		uninstallTarget = null;
+		if (!app || uninstalling) return;
+		uninstalling = true;
+		uninstallNote = `Waiting for ${app.name}'s uninstaller to finish... If the app opens its own uninstaller window, follow it there.`;
+		try {
+			await uninstallApp(app.hive, app.keyPath);
+			toasts.success(
+				`Uninstalled ${app.name}`,
+				'Scanning for leftover folders now. Review results before cleaning.',
+			);
+			await loadApps();
+			uninstallNote = `Scanning for folders left behind by ${app.name}...`;
+			tab = 'leftovers';
+			scanning = true;
+			scannedLeftovers = false;
+			selected = new Set();
+			targetedName = app.name;
+			jobId = newJobId();
+			jobs.start(jobId, `Scanning leftovers for ${app.name}`);
+			try {
+				const result = await scanLeftoversForApp(
+					{ name: app.name, publisher: app.publisher, installLocation: app.installLocation },
+					jobId,
+				);
+				leftovers = result.data;
+				scannedLeftovers = true;
+				if (result.data.length === 0) {
+					toasts.info('No leftover folders found', `Nothing matched ${app.name} in the scanned locations.`);
+				} else {
+					toasts.success(
+						`${result.data.length} leftover folder${result.data.length === 1 ? '' : 's'} found`,
+						'Review confidence badges before moving anything to the Purge Bin.',
+					);
+				}
+			} finally {
+				if (jobId) jobs.finish(jobId);
+				jobId = null;
+				scanning = false;
+			}
+		} catch (e) {
+			toasts.error('Uninstall failed', String(e));
+		} finally {
+			uninstalling = false;
+			uninstallNote = '';
+		}
+	}
+
 	async function confirmClean() {
 		confirmOpen = false;
 		if (pending.length === 0) return;
@@ -156,7 +209,11 @@
 {#if tab === 'apps'}
 	<div class="note">
 		<Icon name="info" size={15} />
-		<span>Deep uninstall with post-uninstall leftover scan, Store apps and bloatware removal arrive in v0.3.0.</span>
+		{#if uninstallNote}
+			<span>{uninstallNote}</span>
+		{:else}
+			<span>Uninstall launches the app's own uninstaller, then scans for leftover folders. Store apps and bloatware removal are coming next.</span>
+		{/if}
 	</div>
 	<div class="toolbar">
 		<SearchInput bind:value={appSearch} placeholder="Search installed apps..." />
@@ -179,19 +236,32 @@
 					<span>Version</span>
 					<span>Publisher</span>
 					<span class="right">Size</span>
+					<span class="right">Action</span>
 				</div>
-				{#each filteredApps as app (app.name + app.version + app.installLocation)}
+				{#each filteredApps as app (app.id)}
 					<div class="table-row">
 						<div class="app-name">
 							<span class="app-mark"><Icon name="apps" size={15} /></span>
 							<div class="app-text">
-								<span class="name">{app.name}</span>
+								<span class="name">
+									{app.name}
+									{#if app.requiresAdmin}<Badge variant="admin">Admin</Badge>{/if}
+								</span>
 								<span class="path mono" title={app.installLocation}>{app.installLocation || 'Install location not listed'}</span>
 							</div>
 						</div>
 						<span class="mono">{app.version || '—'}</span>
 						<span class="publisher">{app.publisher || '—'}</span>
 						<span class="right tabular">{app.sizeBytes > 0 ? formatBytes(app.sizeBytes) : '—'}</span>
+						<div class="right">
+							<Button
+								variant="ghost"
+								size="sm"
+								icon="cleanup"
+								disabled={uninstalling}
+								onclick={() => (uninstallTarget = app)}
+							>Uninstall</Button>
+						</div>
 					</div>
 				{/each}
 			</div>
@@ -239,8 +309,14 @@
 					<Checkbox checked={selected.has(item.id)} onChange={() => toggle(item.id)} label={`Select ${item.name}`} />
 					<span class="folder-icon"><Icon name="folder" size={17} /></span>
 					<div class="item-info">
-						<div class="item-name">{item.name} <Badge variant="neutral">{item.root}</Badge></div>
-						<div class="item-path mono" title={item.path}>{item.path}</div>
+						<div class="item-name">
+								{item.name}
+								<Badge variant={item.confidence === 'High' ? 'safe' : item.confidence === 'Medium' ? 'info' : 'caution'}>
+									{item.confidence} confidence
+								</Badge>
+								<Badge variant="neutral">{item.root}</Badge>
+							</div>
+							<div class="item-path mono" title={item.path}>{item.path} · {item.reason}</div>
 					</div>
 					<div class="item-meta">
 						<span class="tabular">{item.fileCount} files</span>
@@ -274,6 +350,18 @@
 		</div>
 	</div>
 {/if}
+
+<Dialog
+	open={uninstallTarget !== null}
+	title={uninstallTarget ? `Uninstall ${uninstallTarget.name}?` : ''}
+	message={uninstallTarget
+		? `The application's own uninstaller will open. Follow its prompts; when it finishes, PC Cleaner scans AppData, ProgramData and Program Files for folders it left behind.${uninstallTarget.requiresAdmin ? ' This app needs administrator rights — if PC Cleaner is not elevated, restart it as administrator first.' : ''}`
+		: ''}
+	confirmLabel="Run uninstaller"
+	danger
+	onCancel={() => (uninstallTarget = null)}
+	onConfirm={confirmUninstall}
+/>
 
 <Dialog
 	open={confirmOpen}
@@ -334,7 +422,7 @@
 
 	.table-row {
 		display: grid;
-		grid-template-columns: minmax(0, 2.2fr) 0.7fr 1.2fr 0.6fr;
+		grid-template-columns: minmax(0, 2.2fr) 0.6fr 1.1fr 0.7fr 96px;
 		align-items: center;
 		gap: 12px;
 		padding: 10px 18px;
@@ -389,6 +477,9 @@
 	}
 
 	.name {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
 		font-weight: 500;
 		white-space: nowrap;
 		overflow: hidden;
