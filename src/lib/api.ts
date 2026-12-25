@@ -14,6 +14,7 @@ import type {
 	RegistryBackupInfo,
 	RegistryIssue,
 	SystemStats,
+	TweakItem,
 } from './types';
 
 export function newJobId(): string {
@@ -121,5 +122,16 @@ export const scanClutter = (kind: 'large' | 'dev' | 'installers' | 'empty', jobI
 
 export const deleteClutter = (items: import('./types').ClutterDeleteItem[], jobId: string) =>
 	invoke<import('./types').CleanReport>('delete_clutter', { items, jobId });
+
+export const listTweaks = () => invoke<TweakItem[]>('list_tweaks');
+
+export const applyTweak = (id: string) => invoke<void>('apply_tweak', { id });
+
+export const revertTweak = (id: string) => invoke<void>('revert_tweak', { id });
+
+export const setPowerPlan = (plan: 'balanced' | 'high_performance' | 'power_saver') =>
+	invoke<void>('set_power_plan', { plan });
+
+export const revertAllTweaks = () => invoke<void>('revert_all_tweaks');
 
 export const checkUpdates = () => invoke<import('./types').UpdateInfo>('check_updates');
