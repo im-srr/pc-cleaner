@@ -339,17 +339,28 @@ fn split_key(key: &str) -> (&str, &str) {
     }
 }
 
-fn is_valid_cleanup_key(hive_name: &str, key_path: &str) -> bool {
-    for (hk, kp) in UNINSTALL_KEYS
-        .iter()
-        .chain(RUN_KEYS.iter())
-        .chain(APP_PATHS.iter())
+fn is_valid_cleanup_key(hive_name: &str, key_path: &str, value_name: Option<&str>) -> bool {
+    let path = key_path.to_lowercase();
+    if path
+        .split('\\')
+        .any(|segment| segment.is_empty() || segment == "." || segment == "..")
     {
-        if *hk == hive_name && key_path.starts_with(*kp) {
-            return true;
-        }
+        return false;
     }
-    false
+    if value_name.is_some() {
+        // Deleting a value is only allowed on the exact Run roots (never root/sibling tricks).
+        return RUN_KEYS
+            .iter()
+            .any(|(hk, kp)| *hk == hive_name && kp.eq_ignore_ascii_case(key_path));
+    }
+    // Deleting a subkey requires the path to be strictly below a known scan root.
+    UNINSTALL_KEYS.iter().chain(APP_PATHS.iter()).any(|(hk, kp)| {
+        *hk == hive_name
+            && path
+                .strip_prefix(&kp.to_lowercase())
+                .map(|rest| rest.starts_with('\\') && rest.len() > 1)
+                .unwrap_or(false)
+    })
 }
 
 pub fn clean(items: &[RegistryIssue]) -> CleanReport {
@@ -360,7 +371,7 @@ pub fn clean(items: &[RegistryIssue]) -> CleanReport {
     let mut any_backup = false;
 
     for item in items {
-        if !is_valid_cleanup_key(&item.hive, &item.key_path) {
+        if !is_valid_cleanup_key(&item.hive, &item.key_path, item.value_name.as_deref()) {
             report.failed_count += 1;
             if report.errors.len() < 30 {
                 report.errors.push(format!("Rejected unsafe registry key: {}", item.key_path));
@@ -449,4 +460,43 @@ pub fn clean(items: &[RegistryIssue]) -> CleanReport {
     }
 
     report
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cleanup_keys_must_be_component_aligned() {
+        assert!(!is_valid_cleanup_key(
+            "HKCU",
+            "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall",
+            None
+        ));
+        assert!(!is_valid_cleanup_key(
+            "HKCU",
+            "Software\\Microsoft\\Windows\\CurrentVersion\\UninstallXYZ\\App",
+            None
+        ));
+        assert!(!is_valid_cleanup_key(
+            "HKCU",
+            "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\..\\Run",
+            None
+        ));
+        assert!(is_valid_cleanup_key(
+            "HKCU",
+            "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\SomeApp",
+            None
+        ));
+        assert!(is_valid_cleanup_key(
+            "HKCU",
+            "Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+            Some("SomeValue")
+        ));
+        assert!(!is_valid_cleanup_key(
+            "HKCU",
+            "Software\\Microsoft\\Windows\\CurrentVersion\\RunEvil",
+            Some("SomeValue")
+        ));
+    }
 }

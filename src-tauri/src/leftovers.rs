@@ -191,11 +191,21 @@ pub fn scan_roots() -> Vec<(String, PathBuf)> {
     if let Some(p) = std::env::var_os("ProgramData") {
         roots.push(("ProgramData".into(), PathBuf::from(p)));
     }
-    roots.push(("Program Files".into(), PathBuf::from("C:\\Program Files")));
-    roots.push((
-        "Program Files (x86)".into(),
-        PathBuf::from("C:\\Program Files (x86)"),
-    ));
+    if let Some(p) = std::env::var_os("ProgramFiles") {
+        roots.push(("Program Files".into(), PathBuf::from(p)));
+    }
+    if let Some(p) = std::env::var_os("ProgramFiles(x86)") {
+        roots.push(("Program Files (x86)".into(), PathBuf::from(p)));
+    }
+    if !roots.iter().any(|(label, _)| label == "Program Files") {
+        roots.push(("Program Files".into(), PathBuf::from("C:\\Program Files")));
+    }
+    if !roots.iter().any(|(label, _)| label == "Program Files (x86)") {
+        roots.push((
+            "Program Files (x86)".into(),
+            PathBuf::from("C:\\Program Files (x86)"),
+        ));
+    }
     roots
 }
 

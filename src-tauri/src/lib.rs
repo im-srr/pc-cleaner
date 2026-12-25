@@ -84,8 +84,10 @@ async fn clean_cleanup(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<CleanReport, String> {
+    let _ = is_admin;
+    let elevated = admin::is_elevated();
     for item in &items {
-        if item.requires_admin && !is_admin {
+        if item.requires_admin && !elevated {
             return Err(format!(
                 "Administrator rights required to clean: {}",
                 item.label
@@ -180,8 +182,10 @@ async fn clean_registry(
     is_admin: bool,
     state: State<'_, AppState>,
 ) -> Result<CleanReport, String> {
+    let _ = is_admin;
+    let elevated = admin::is_elevated();
     for item in &items {
-        if item.requires_admin && !is_admin {
+        if item.requires_admin && !elevated {
             return Err(format!(
                 "Administrator rights required to fix: {}",
                 item.label
