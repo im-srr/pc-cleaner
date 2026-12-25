@@ -5,6 +5,7 @@
 	import StatTile from '../ui/StatTile.svelte';
 	import Icon from '../ui/Icon.svelte';
 	import SearchInput from '../ui/SearchInput.svelte';
+	import Sparkline from '../ui/Sparkline.svelte';
 	import { getSystemStats, getTopProcesses } from '../api';
 	import { formatBytes, formatPercent, formatRate, formatUptime } from '../format';
 	import type { ProcessInfo, SystemStats } from '../types';
@@ -12,6 +13,8 @@
 	let stats = $state<SystemStats | null>(null);
 	let processes = $state<ProcessInfo[]>([]);
 	let processSearch = $state('');
+	let cpuHistory = $state<number[]>([]);
+	let memHistory = $state<number[]>([]);
 
 	let systemDisk = $derived(
 		stats?.disks.find((d) => d.mountPoint.toLowerCase().startsWith('c:')) ?? stats?.disks[0] ?? null,
@@ -34,7 +37,11 @@
 		const loadStats = async () => {
 			try {
 				const next = await getSystemStats();
-				if (alive && next) stats = next;
+				if (alive && next) {
+					stats = next;
+					cpuHistory = [...cpuHistory, next.cpu.usage].slice(-60);
+					memHistory = [...memHistory, next.memory.percent].slice(-60);
+				}
 			} catch {
 				// sampler warming up
 			}
@@ -111,6 +118,7 @@
 				</div>
 				<span class="big tabular">{formatPercent(stats.cpu.usage)}</span>
 			</div>
+			<Sparkline data={cpuHistory} />
 			<div class="cores">
 				{#each stats.cpu.perCore as core, i}
 					<div class="core-row">
@@ -131,6 +139,7 @@
 				<span class="big tabular">{formatPercent(stats.memory.percent)}</span>
 			</div>
 			<div class="usage-bar"><span style={`transform:scaleX(${Math.min(1, stats.memory.percent / 100)})`}></span></div>
+			<Sparkline data={memHistory} color="var(--success)" />
 			<div class="metrics">
 				<div class="metric"><span>Used</span><strong class="tabular">{formatBytes(stats.memory.used)}</strong></div>
 				<div class="metric"><span>Available</span><strong class="tabular">{formatBytes(stats.memory.available)}</strong></div>
