@@ -6,6 +6,7 @@
 	import Badge from '../ui/Badge.svelte';
 	import Icon from '../ui/Icon.svelte';
 	import SegmentedControl from '../ui/SegmentedControl.svelte';
+	import Toggle from '../ui/Toggle.svelte';
 	import {
 		adminStatus,
 		checkUpdates,
@@ -16,7 +17,15 @@
 	import { settings } from '../stores/settings.svelte';
 	import { toasts } from '../stores/toasts.svelte';
 	import { formatBytes } from '../format';
-	import type { PageId } from '../types';
+	import type { AppSettings, PageId } from '../types';
+
+	const METRIC_TOGGLES: { key: keyof AppSettings['taskbarMetrics']; label: string; icon: string }[] = [
+		{ key: 'showNetwork', label: 'Network', icon: 'network' },
+		{ key: 'showCpu', label: 'CPU', icon: 'cpu' },
+		{ key: 'showGpu', label: 'GPU', icon: 'gpu' },
+		{ key: 'showMem', label: 'Memory', icon: 'memory' },
+		{ key: 'showDisk', label: 'Disk', icon: 'disk' },
+	];
 
 	let { navigate: _navigate, onElevate }: { navigate: (page: PageId) => void; onElevate: () => void } = $props();
 
@@ -50,6 +59,12 @@
 
 	function removeExclusion(path: string) {
 		settings.update({ excludedPaths: settings.value.excludedPaths.filter((p) => p !== path) });
+	}
+
+	function toggleTaskbarMetric(key: keyof AppSettings['taskbarMetrics'], value: boolean) {
+		settings.update({
+			taskbarMetrics: { ...settings.value.taskbarMetrics, [key]: value },
+		});
 	}
 
 	async function checkForUpdates() {
@@ -199,6 +214,87 @@
 					{ value: '5000', label: '5 s' },
 				]}
 			/>
+		</div>
+	</Card>
+
+	<Card>
+		<div class="section-head">
+			<div>
+				<h2>Taskbar monitor</h2>
+				<p>
+					A lightweight native overlay docked to the taskbar, drawn by the Rust backend — not a second WebView
+					and no helper processes. It shows upload/download rate, CPU, GPU, memory and disk at a glance.
+				</p>
+			</div>
+			{#if settings.value.taskbarEnabled}
+				<Badge variant="info" icon="performance">Active</Badge>
+			{:else}
+				<Badge variant="neutral">Off</Badge>
+			{/if}
+		</div>
+		<div class="setting-row">
+			<div class="label">
+				<span>Show taskbar monitor</span>
+				<span class="hint">
+					Off by default. Docks in the free space beside the system tray, or floats just above the taskbar when
+					the tray area cannot be resolved (some Windows 11 layouts).
+				</span>
+			</div>
+			<Toggle
+				checked={settings.value.taskbarEnabled}
+				label="Show taskbar monitor"
+				onChange={(v) => settings.update({ taskbarEnabled: v })}
+			/>
+		</div>
+		<div class="setting-row">
+			<div class="label">
+				<span>Refresh interval</span>
+				<span class="hint">How often the overlay samples CPU, memory, disk, GPU and network.</span>
+			</div>
+			<SegmentedControl
+				value={String(settings.value.taskbarIntervalMs)}
+				onChange={(v) => settings.update({ taskbarIntervalMs: Number(v) })}
+				options={[
+					{ value: '1000', label: '1 s' },
+					{ value: '2000', label: '2 s' },
+					{ value: '5000', label: '5 s' },
+				]}
+			/>
+		</div>
+		<div class="setting-row">
+			<div class="label">
+				<span>Click-through</span>
+				<span class="hint">
+					On by default: hover and clicks pass through the overlay to the taskbar underneath. Turn off only if
+					you want the overlay area to intercept clicks instead.
+				</span>
+			</div>
+			<Toggle
+				checked={settings.value.taskbarClickThrough}
+				label="Click-through"
+				onChange={(v) => settings.update({ taskbarClickThrough: v })}
+			/>
+		</div>
+		<div class="setting-row">
+			<div class="label">
+				<span>Metrics</span>
+				<span class="hint">
+					Pick which metrics appear in the two rows. Missing sensors, such as GPU on older Windows builds, show
+					as --. With every metric off the overlay stays hidden.
+				</span>
+			</div>
+			<div class="metric-toggles">
+				{#each METRIC_TOGGLES as metric (metric.key)}
+					<div class="metric">
+						<span class="metric-label"><Icon name={metric.icon} size={14} />{metric.label}</span>
+						<Toggle
+							checked={settings.value.taskbarMetrics[metric.key]}
+							label={`Show ${metric.label}`}
+							onChange={(v) => toggleTaskbarMetric(metric.key, v)}
+						/>
+					</div>
+				{/each}
+			</div>
 		</div>
 	</Card>
 
@@ -488,6 +584,37 @@
 		display: flex;
 		align-items: center;
 		gap: 8px;
+	}
+
+	.metric-toggles {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		justify-content: flex-end;
+		max-width: 380px;
+	}
+
+	.metric {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		padding: 5px 8px 5px 10px;
+		background: var(--surface-2);
+		border: 1px solid var(--hairline);
+		border-radius: var(--radius-md);
+		font-size: var(--text-small);
+		color: var(--text-2);
+	}
+
+	.metric-label {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		white-space: nowrap;
+	}
+
+	.metric-label :global(svg) {
+		color: var(--text-3);
 	}
 
 	.link:hover {
