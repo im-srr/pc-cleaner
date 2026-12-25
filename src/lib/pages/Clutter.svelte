@@ -18,7 +18,7 @@
 
 	let { navigate: _navigate }: { navigate: (page: PageId) => void } = $props();
 
-	let kind = $state<'large' | 'dev' | 'installers'>('large');
+	let kind = $state<'large' | 'dev' | 'installers' | 'empty'>('large');
 	let items = $state<ClutterItem[]>([]);
 	let scannedKind = $state<string>('');
 	let scanning = $state(false);
@@ -35,13 +35,14 @@
 		large: 'Large files',
 		dev: 'Dev caches',
 		installers: 'Old installers',
+		empty: 'Empty folders',
 	};
 
 	onMount(() => {
 		startScan('large');
 	});
 
-	function switchKind(next: 'large' | 'dev' | 'installers') {
+	function switchKind(next: 'large' | 'dev' | 'installers' | 'empty') {
 		kind = next;
 		items = [];
 		scannedKind = '';
@@ -49,7 +50,7 @@
 		startScan(next);
 	}
 
-	async function startScan(target: 'large' | 'dev' | 'installers' = kind) {
+	async function startScan(target: 'large' | 'dev' | 'installers' | 'empty' = kind) {
 		if (scanning) return;
 		scanning = true;
 		selected = new Set();
@@ -138,6 +139,7 @@
 			{ value: 'large', label: 'Large files', icon: 'file' },
 			{ value: 'dev', label: 'Dev caches', icon: 'cpu' },
 			{ value: 'installers', label: 'Old installers', icon: 'disk' },
+			{ value: 'empty', label: 'Empty folders', icon: 'folder' },
 		]}
 	/>
 </div>
@@ -185,7 +187,7 @@
 		<EmptyState
 			icon="shield-check"
 			title={`No ${LABELS[kind].toLowerCase()} found`}
-			description={kind === 'large' ? 'No files larger than 50 MB were found in your user folders.' : kind === 'dev' ? 'No developer cache folders or node_modules above 10 MB were found.' : 'No installer or archive files over 5 MB were found in Downloads.'}
+			description={kind === 'large' ? 'No files larger than 50 MB were found in your user folders.' : kind === 'dev' ? 'No developer cache folders or node_modules above 10 MB were found.' : kind === 'empty' ? 'No empty folders were found in your user profile.' : 'No installer or archive files over 5 MB were found in Downloads.'}
 		/>
 	</Card>
 {/if}
