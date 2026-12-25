@@ -6,6 +6,7 @@
 	import StatTile from '../ui/StatTile.svelte';
 	import ProgressRing from '../ui/ProgressRing.svelte';
 	import JobProgress from '../ui/JobProgress.svelte';
+	import Dialog from '../ui/Dialog.svelte';
 	import Icon from '../ui/Icon.svelte';
 	import {
 		cleanCleanup,
@@ -38,6 +39,7 @@
 	let leftovers = $state<LeftoverItem[]>([]);
 	let registryIssues = $state<RegistryIssue[]>([]);
 	let scanDone = $state(false);
+	let confirmCleanOpen = $state(false);
 
 	let systemDisk = $derived(
 		stats?.disks.find((d) => d.mountPoint.toLowerCase().startsWith('c:')) ?? stats?.disks[0] ?? null,
@@ -220,7 +222,7 @@
 			</p>
 			<div class="hero-actions">
 				{#if score !== null && safeJunkItems.length > 0}
-					<Button variant="primary" icon="cleanup" loading={cleaning} onclick={cleanSafeJunk}>
+					<Button variant="primary" icon="cleanup" loading={cleaning} onclick={() => (confirmCleanOpen = true)}>
 						Clean safe junk · {formatBytes(safeJunkBytes)}
 					</Button>
 				{:else}
@@ -275,7 +277,7 @@
 		<StatTile
 			label="Uptime"
 			value={stats ? formatUptime(stats.uptimeSecs) : '—'}
-			sub={stats ? `${stats.processCount} processes running` : 'Waiting for sampler'}
+			sub={stats ? stats.hostname || stats.osName : 'Waiting for sampler'}
 			icon="clock"
 		/>
 	</div>
@@ -367,6 +369,18 @@
 		</div>
 	</section>
 {/if}
+
+<Dialog
+	open={confirmCleanOpen}
+	title="Move safe junk to the Purge Bin?"
+	message={`${safeJunkItems.length} item${safeJunkItems.length === 1 ? '' : 's'} (${formatBytes(safeJunkBytes)}) will be moved to the Purge Bin. They stay restorable until the bin is emptied.`}
+	confirmLabel="Move to Purge Bin"
+	onCancel={() => (confirmCleanOpen = false)}
+	onConfirm={() => {
+		confirmCleanOpen = false;
+		cleanSafeJunk();
+	}}
+/>
 
 <style>
 	.bento {

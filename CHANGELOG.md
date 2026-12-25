@@ -4,6 +4,29 @@ All notable changes to PC Cleaner are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-25
+
+### Security / antivirus hardening
+
+- **WebView2 background traffic disabled.** The Tauri window launches WebView2 with `--disable-background-networking`, `--disable-component-update`, `--disable-sync`, `--disable-domain-reliability` and the standard Tauri feature disables, so the embedded browser does not phone home or update components on its own.
+- **Removed every hidden child-process call from the runtime.** `curl.exe` (update check), `cmd /C start` (opening links/folders) and `reg.exe export/import` (registry backup/restore) are gone. Update checks now use Windows' native WinHTTP API; links and folders open through `ShellExecuteEx`; registry backup/restore is implemented in pure Rust through winreg and Win32 registry APIs.
+- **Removed startup network activity.** The app no longer contacts GitHub at launch. "Check for updates" in Settings is manual-only; the automatic-check setting and startup toast were removed.
+- **Removed startup file deletion.** Purge Bin retention no longer prunes at app start. Expired items are deleted only by an explicit "Remove expired" action on the Purge Bin page (with confirmation).
+- **Lightweight launch monitoring.** The persistent sampler splits into a light mode (Smart Care: CPU, memory, disks only — no process handles, network refresh or DXGI enumeration) and a full mode (Performance: process list, network, GPU). Launching the app and viewing Smart Care no longer enumerates all processes or loads GPU adapters.
+- **Explicit confirmation for Smart Care cleanup.** "Clean safe junk" now opens a confirmation dialog before moving anything; every file-moving, registry-deleting and purge action is confirmed.
+- **Proper Windows binary metadata.** Bundle publisher, copyright, category, short/long description, homepage and license are embedded in the built executables and installer.
+- Native registry backups now use a typed JSON format (`%APPDATA%\PC-Cleaner\Backups\registry\backup-<ts>\backup-N.json` + `manifest.json`) with hex-encoded raw values and type codes; restore validates hive/path roots and recreates keys/values natively. Legacy v0.2.0 `.reg` backups are listed but reported as not restorable in this format.
+- Added tests for registry backup serialization, allowed key roots, version comparison and existing safety logic.
+
+### Changed
+
+- Settings → About update row now explains that no background network checks run and the manual check uses Windows' built-in HTTP client.
+- Purge Bin page gained a manual "Remove expired" button.
+
+### Known limitations
+
+- Installers are still unsigned. Unsigned cleanup utilities can trigger heuristic detections (e.g. Kaspersky System Watcher `PDM:Trojan.Win32.Generic`); v0.2.1 removes all controllable triggers, but guaranteed trust requires an Authenticode code-signing certificate and vendor whitelisting. See the README "Antivirus & code signing" section.
+
 ## [0.2.0] - 2026-12-24
 
 ### Added

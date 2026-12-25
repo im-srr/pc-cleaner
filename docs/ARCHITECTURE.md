@@ -1,4 +1,4 @@
-# Architecture (v0.2.0)
+# Architecture (v0.2.1)
 
 PC Cleaner is a two-layer Tauri v2 application:
 
@@ -9,28 +9,29 @@ PC Cleaner is a two-layer Tauri v2 application:
 
 1. `src/main.ts` imports the Ink & Azur token/base CSS and mounts `App.svelte` with Svelte 5 `mount()`.
 2. `App.svelte` initializes settings (`settings.init()`) and the job event listener (`jobs.init()`), reads administrative status, and reveals the shell.
-3. If enabled, one lightweight `check_updates` request runs in the background and shows a toast if a newer GitHub Release exists.
-4. A small `$effect` keeps the monitor sampler active only while Smart Care or Performance is open; sampling stops otherwise.
-5. Pages are mounted lazily by navigation (scans run when a page is opened or when **Scan** is clicked).
+3. No outbound network request is made at startup (update checks are manual only). Nothing is deleted at startup; Purge Bin retention pruning is an explicit "Remove expired" action.
+4. A `$effect` keeps the monitor sampler active only while Smart Care or Performance is open. Smart Care requests **light** sampling (CPU/RAM/disks only, no process/GPU/network enumeration); Performance requests **full** sampling.
+5. Pages are mounted lazily by navigation (scans run when a page is opened or when **Scan** is clicked). Every destructive action goes through a confirmation dialog.
 
 ## Backend modules (`src-tauri/src/`)
 
 | Module | Responsibility |
 |---|---|
-| `lib.rs` | Tauri builder, `AppState { jobs, monitor }`, command registration, update check, URL/data-folder openers, startup Purge Bin prune. |
+| `lib.rs` | Tauri builder, `AppState { jobs, monitor }`, command registration, manual update check, Shell openers, settings load. No startup pruning or network calls. |
 | `jobs.rs` | `JobManager` (per-job `AtomicBool` cancel flags) and `Progress` emitter. Emits `job://progress` events throttled to ~12/s with `{ jobId, phase, current, total, bytes, message }`. |
 | `settings.rs` | `AppSettings` serde struct with defaults + `sanitize()`. Atomic save to `%APPDATA%\PC-Cleaner\settings.json`. |
 | `activity.rs` | Append-only JSONL at `%APPDATA%\PC-Cleaner\activity.jsonl`, capped at 500 entries; `append`, `list`, `clear`, `trim_if_needed`. |
-| `admin.rs` | `is_elevated()` via process token; `restart_elevated()` using `ShellExecuteExW "runas"` then exit. |
+| `admin.rs` | `is_elevated()` via process token; `restart_elevated()` using `ShellExecuteExW "runas"` then exit; `shell_open()` uses `ShellExecuteExW "open"` for URLs/folders (no cmd.exe). |
 | `profile.rs` | Detects RAM, cores and system disk kind (sysinfo `DiskKind`) → effective profile `low` / `balanced` / `full`; respects the user override in settings. |
-| `system.rs` | `MonitorService` — a single persistent sampler thread with a condvar wake. Holds `System`, `Disks`, `Networks`, GPU list (DXGI), and caches the latest `SystemStats` + process list. No per-call Monitor creation. |
+| `system.rs` | `MonitorService` — a single persistent sampler thread with a condvar wake. **Light mode** (Smart Care): refreshes only CPU, memory and disks with no process handles, network list or DXGI. **Full mode** (Performance): lazily loads networks/GPU list and refreshes the process list. Holds cached `SystemStats` + processes; no per-call Monitor creation. |
+| `updates.rs` | Manual update check via **Windows WinHTTP** (`WinHttpOpen` → `WinHttpConnect` → HEAD `/releases/latest` → read `Location` header). No `curl.exe` or other child process; no startup request. Parses the version tag and compares semver triples. |
 | `cleanup.rs` | Categorized junk scanning with cancellation + progress, safe-target validation per category, Purge Bin v2 moves, Recycle Bin empty via Shell API. Respects excluded folders. |
 | `leftovers.rs` | Registry installed-app enumeration; leftover folder scan with progress/cancel and system-folder stoplist; cleanup validates root parent + exclusion + reparse points. |
-| `registry.rs` | Scans uninstall entries, Run values (specific whitelist values only), App Paths. Clean validates scan-root membership and exports `.reg` backups via `core/backup`. |
+| `registry.rs` | Scans uninstall entries, Run values (specific whitelist values only), App Paths. Clean validates scan-root membership and exports native JSON backups via `core/backup`. |
 | `core/paths.rs` | Safety: protected root list, path normalization (case-insensitive, component-aware), reparse-point detection, symlink-resolving `validate_allowed_target(path, allowed_root)`, thread-local excluded folders loaded from settings. |
 | `core/purge_bin.rs` | **Purge Bin v2**: `%LOCALAPPDATA%\PC-Cleaner\PurgeBin\{index.json, items/<id>/payload}`. Entries record original name/path, type, bytes, timestamp, category, source. Handles cross-volume copy fallback, conflict-safe restore, permanent delete, empty, retention prune, and legacy file migration. |
-| `core/backup.rs` | Registry backup folders under `%APPDATA%\PC-Cleaner\Backups\registry\backup-<ts>` with `manifest.json` (`target`, `file`). `reg export` / `reg import` run through a hidden `Command` (`CREATE_NO_WINDOW`). Lists and restores validated backups. |
-| `core/mod.rs` | Hidden command helper + `now_unix_secs`. |
+| `core/backup.rs` | Pure-Rust native registry backups under `%APPDATA%\PC-Cleaner\Backups\registry\backup-<ts>` (`manifest.json` + `backup-N.json`). Reads key trees with winreg `get_raw_value` (hex-encoded bytes + type code) and restores by recreating keys/values with `create_subkey`/`set_raw_value` — no `reg.exe`/`reg import`/`reg export`. Only roots under the Registry Cleaner scan list may be backed up or restored; legacy v0.2.0 `.reg` backups are reported as not restorable natively. |
+| `core/mod.rs` | `now_unix_secs`. No hidden-command helpers — the runtime never spawns console processes. |
 
 ## Job & progress protocol
 
@@ -52,7 +53,7 @@ PC Cleaner is a two-layer Tauri v2 application:
 - **Reparse points/symlinks**: refused as targets; never followed during `walkdir` scans or Purge Bin copies.
 - **Exclusions**: thread-local list from settings; skipped in scan and refused in clean for cleanup and leftovers.
 - **Server-side re-validation**: clean commands receive item paths from the frontend but re-check every root/category/admin/exclusion rule before moving anything.
-- **Registry**: only keys under the known Uninstall/Run/App Paths roots can be deleted; every target is exported to a `.reg` backup before the first deletion of that key; failure to back up skips the deletion.
+- **Registry**: only keys under the known Uninstall/Run/App Paths roots can be deleted; every target is backed up as a native typed JSON snapshot before the first deletion of that key; failure to back up skips the deletion. Restores only allow the same roots and recreate keys/values directly through Win32 registry APIs.
 - **No permanent delete** outside the Purge Bin (Recycle Bin empty is the one explicit Shell operation).
 
 ## Storage layout
@@ -64,7 +65,7 @@ PC Cleaner is a two-layer Tauri v2 application:
 %APPDATA%\PC-Cleaner\
   settings.json
   activity.jsonl
-  Backups\registry\backup-<timestamp>\manifest.json + backup-N.reg
+  Backups\registry\backup-<timestamp>\manifest.json + backup-N.json
   (future) Tweaks\state.json
 ```
 
@@ -103,13 +104,29 @@ src/
 
 `settings.apply()` sets `document.documentElement.dataset.theme` (`dark`/`light` resolved from `system` + `prefers-color-scheme`) and `data-motion` (`reduced` when OS reduce-motion or setting is on). `base.css` enforces an instant/no-animation fallback for `[data-motion='reduced']`; `[data-profile='low']` disables `.decorative` loops.
 
-## Commands (v0.2.0)
+## Commands (v0.2.1)
 
-`scan_cleanup(jobId)`, `clean_cleanup(items, isAdmin, jobId)`, `scan_leftovers(jobId)`, `clean_leftovers(items, jobId)`, `scan_registry(jobId)`, `clean_registry(items, isAdmin)`, `list_installed_apps()`, `get_system_stats()`, `get_top_processes(limit)`, `monitor_set_active(active, intervalMs?)`, `job_cancel(jobId)`, `list_purge_bin()`, `restore_purge_bin(entryId)`, `delete_purge_bin_entry(entryId)`, `empty_purge_bin()`, `prune_purge_bin()`, `get_settings()`, `set_settings(settings)`, `profile_detect()`, `list_activity(limit?)`, `clear_activity()`, `restart_elevated()`, `list_registry_backups()`, `restore_registry_backup(id)`, `admin_status()`, `check_updates()`, `open_releases()`, `open_data_folder()`.
+`scan_cleanup(jobId)`, `clean_cleanup(items, isAdmin, jobId)`, `scan_leftovers(jobId)`, `clean_leftovers(items, jobId)`, `scan_registry(jobId)`, `clean_registry(items, isAdmin)`, `list_installed_apps()`, `get_system_stats()`, `get_top_processes(limit)`, `monitor_set_active(active, intervalMs?, full?)`, `job_cancel(jobId)`, `list_purge_bin()`, `restore_purge_bin(entryId)`, `delete_purge_bin_entry(entryId)`, `empty_purge_bin()`, `prune_purge_bin()`, `get_settings()`, `set_settings(settings)`, `profile_detect()`, `list_activity(limit?)`, `clear_activity()`, `restart_elevated()`, `list_registry_backups()`, `restore_registry_backup(id)`, `admin_status()`, `check_updates()`, `open_releases()`, `open_data_folder()`.
+
+## Antivirus hardening (v0.2.1)
+
+The runtime spawns **no console child processes** and performs no network or file-mutating activity at startup:
+
+- No `cmd /C start`, no hidden `curl.exe`, no `reg.exe export/import`, no PowerShell.
+- Opening URLs/folders → `admin::shell_open` (`ShellExecuteExW` with the `open` verb).
+- Update check → native WinHTTP in `updates.rs` (manual button only).
+- Registry backup/restore → pure-Rust Win32 registry APIs in `core/backup.rs`.
+- Startup → settings read only; no update fetch, no Purge Bin pruning thread, no automatic scan.
+- Monitor → light mode on launch/Smart Care; process list, network refresh and DXGI GPU enumeration only in full mode while Performance is open.
+- WebView2 → launched with background networking, component updates, sync and domain reliability disabled so the runtime does not contact Microsoft services at launch.
+- Clean actions move files only after an explicit confirmation dialog.
+- Bundle metadata (`publisher`, `copyright`, `category`, descriptions, homepage, MIT license) is embedded in the Windows binaries for proper identification.
+
+Remaining limitation: installers are not Authenticode-signed. Heuristic engines can still flag any unsigned utility; a code-signing certificate plus vendor false-positive reports are the definitive fix.
 
 ## Configuration
 
-- `src-tauri/tauri.conf.json`: `frontendDist ../dist`, `devUrl http://localhost:8080`, window title/size, CSP, bundle targets (all), version 0.2.0.
+- `src-tauri/tauri.conf.json`: `frontendDist ../dist`, `devUrl http://localhost:8080`, window 1080×700 (min 940×620), CSP, bundle targets (all), publisher/copyright/license metadata, version 0.2.1. `additionalBrowserArgs` disables WebView2 background networking/component updates/sync/domain reliability (keeping wry's default `msWebOOUI`, `msPdfOOUI`, `msSmartScreenProtection` disables).
 - `vite.config.ts`: port 8080, host 127.0.0.1, `__APP_VERSION__` define, esbuild minify, ignores `src-tauri`.
 - `src-tauri/capabilities/default.json`: `core:default` for main window.
 
@@ -119,5 +136,5 @@ src/
 
 ## Update mechanism
 
-- **v0.2:** `check_updates` runs `curl.exe -sI -L -o NUL -w "%{url_effective}"` against `.../releases/latest` with a 6 s timeout, extracts the version from the redirect URL and compares semver triples against `CARGO_PKG_VERSION`. No download. Settings shows the result; startup check is silent on failure and shows a toast with a **View release** action when newer. Disable via Settings.
+- **v0.2.1:** `check_updates` is manual-only (Settings → About). `updates.rs` uses WinHTTP with a 6 s timeout: HEAD `https://github.com/im-srr/pc-cleaner/releases/latest`, reads the `Location` response header, validates it starts with `https://github.com/`, extracts the version tag and compares semver triples against `CARGO_PKG_VERSION`. No download, no child process, no startup request.
 - **Future (v0.6):** Tauri updater plugin, minisign-signed installers, `latest.json`, Notify/Auto/Off modes.

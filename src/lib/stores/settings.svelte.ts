@@ -10,7 +10,6 @@ const DEFAULTS: AppSettings = {
 	purgeBinRetentionDays: 30,
 	excludedPaths: [],
 	unusedAppMonths: 6,
-	checkUpdates: true,
 };
 
 class SettingsStore {

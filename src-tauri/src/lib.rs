@@ -11,6 +11,7 @@ mod profile;
 mod registry;
 mod settings;
 mod system;
+mod updates;
 
 use core::backup::{
     list_backups, restore_backup, RegistryBackupInfo,
@@ -219,11 +220,16 @@ fn get_top_processes(limit: usize, state: State<'_, AppState>) -> Vec<ProcessInf
 }
 
 #[tauri::command]
-fn monitor_set_active(active: bool, interval_ms: Option<u64>, state: State<'_, AppState>) {
+fn monitor_set_active(
+    active: bool,
+    interval_ms: Option<u64>,
+    full: Option<bool>,
+    state: State<'_, AppState>,
+) {
     if let Some(ms) = interval_ms {
         state.monitor.set_interval_ms(ms);
     }
-    state.monitor.set_active(active);
+    state.monitor.set_mode(active, full.unwrap_or(false));
 }
 
 #[tauri::command]
@@ -320,101 +326,21 @@ fn admin_status() -> bool {
     admin::is_elevated()
 }
 
-#[derive(serde::Serialize, Clone, Debug)]
-#[serde(rename_all = "camelCase")]
-struct UpdateInfo {
-    current: String,
-    latest: Option<String>,
-    update_available: bool,
-    release_url: String,
-}
-
-fn parse_version(v: &str) -> (u64, u64, u64) {
-    let trimmed = v.trim().trim_start_matches('v');
-    let core = trimmed.split(['-', '+']).next().unwrap_or(trimmed);
-    let mut parts = core.split('.').map(|p| p.parse::<u64>().unwrap_or(0));
-    (
-        parts.next().unwrap_or(0),
-        parts.next().unwrap_or(0),
-        parts.next().unwrap_or(0),
-    )
-}
-
 #[tauri::command]
-async fn check_updates() -> Result<UpdateInfo, String> {
-    tauri::async_runtime::spawn_blocking(|| {
-        let current = env!("CARGO_PKG_VERSION").to_string();
-        let base = "https://github.com/im-srr/pc-cleaner/releases/latest";
-        let mut cmd = std::process::Command::new("curl");
-        cmd.args([
-            "-sI",
-            "-L",
-            "--max-time",
-            "6",
-            "-o",
-            "NUL",
-            "-w",
-            "%{url_effective}",
-            base,
-        ]);
-        crate::core::hidden_command_apply(&mut cmd);
-        let output = cmd
-            .output()
-            .map_err(|_| "Could not run the update check".to_string())?;
-        if !output.status.success() {
-            return Err("Could not reach GitHub Releases".to_string());
-        }
-        let effective = String::from_utf8_lossy(&output.stdout).trim().to_string();
-        let tag = effective
-            .rsplit('/')
-            .next()
-            .unwrap_or("")
-            .trim_start_matches('v')
-            .to_string();
-        if parse_version(&tag) == (0, 0, 0) {
-            return Err("Could not determine the latest version".to_string());
-        }
-        let update_available = parse_version(&tag) > parse_version(&current);
-        Ok(UpdateInfo {
-            current,
-            latest: Some(tag),
-            update_available,
-            release_url: effective,
-        })
-    })
-    .await
-    .map_err(|e| format!("Update check failed: {e}"))?
+async fn check_updates() -> Result<updates::UpdateInfo, String> {
+    updates::check_async().await
 }
 
 #[tauri::command]
 fn open_releases() -> Result<(), String> {
-    open_url("https://github.com/im-srr/pc-cleaner/releases/latest")
+    admin::shell_open("https://github.com/im-srr/pc-cleaner/releases/latest")
 }
 
 #[tauri::command]
 fn open_data_folder() -> Result<(), String> {
     let dir = core::paths::app_data_dir();
     let _ = std::fs::create_dir_all(&dir);
-    open_url(&dir.to_string_lossy())
-}
-
-fn open_url(target: &str) -> Result<(), String> {
-    #[cfg(windows)]
-    {
-        let mut cmd = std::process::Command::new("cmd");
-        cmd.args(["/C", "start", "", target]);
-        crate::core::hidden_command_apply(&mut cmd);
-        let status = cmd.status().map_err(|e| format!("Could not open link: {e}"))?;
-        if !status.success() {
-            return Err("Could not open link".into());
-        }
-        Ok(())
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = target;
-        Err("Not supported on this platform".into())
-    }
+    admin::shell_open(&dir.to_string_lossy())
 }
 
 #[tauri::command]
@@ -428,7 +354,7 @@ fn restore_registry_backup(id: String) -> Result<(), String> {
     activity::append(
         "restore",
         "Restored registry backup",
-        &format!("Imported registry backup {id}"),
+        &format!("Restored registry backup {id}"),
         0,
         0,
         None,
@@ -484,15 +410,6 @@ pub fn run() {
             app.state::<AppState>()
                 .monitor
                 .set_interval_ms(settings.monitor_interval_ms);
-            let days = settings.purge_bin_retention_days;
-            if days > 0 {
-                let _ = std::thread::Builder::new()
-                    .name("pc-cleaner-startup".into())
-                    .spawn(move || {
-                        let mut store = PurgeBinStore::load();
-                        let _ = store.prune_older_than(days);
-                    });
-            }
             Ok(())
         })
         .run(tauri::generate_context!())

@@ -48,8 +48,8 @@ export const getSystemStats = () => invoke<SystemStats | null>('get_system_stats
 export const getTopProcesses = (limit: number) =>
 	invoke<ProcessInfo[]>('get_top_processes', { limit });
 
-export const monitorSetActive = (active: boolean, intervalMs?: number) =>
-	invoke<void>('monitor_set_active', { active, intervalMs });
+export const monitorSetActive = (active: boolean, intervalMs?: number, full?: boolean) =>
+	invoke<void>('monitor_set_active', { active, intervalMs, full });
 
 export const jobCancel = (jobId: string) => invoke<boolean>('job_cancel', { jobId });
 
