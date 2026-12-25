@@ -247,20 +247,39 @@ fn temp_items(progress: &Progress) -> Option<Vec<CleanupItem>> {
 
 fn update_items(progress: &Progress) -> Option<Vec<CleanupItem>> {
     let mut out = Vec::new();
-    let dl = system_root()
-        .join("SoftwareDistribution")
-        .join("Download");
-    if !add_folder_item(
-        &mut out,
-        dl,
-        "Windows Update download cache".into(),
-        "update",
-        "caution",
-        true,
-        progress,
-        "Scanning Windows Update cache",
-    ) {
-        return None;
+    let phase = "Scanning Windows Update cache";
+    let sr = system_root();
+    let candidates = [
+        (sr.join("SoftwareDistribution").join("Download"), "Windows Update download cache"),
+        (
+            sr.join("SoftwareDistribution").join("DeliveryOptimization"),
+            "Delivery Optimization cache",
+        ),
+        (
+            sr.join("ServiceProfiles")
+                .join("NetworkService")
+                .join("AppData")
+                .join("Local")
+                .join("Microsoft")
+                .join("Windows")
+                .join("DeliveryOptimization")
+                .join("Cache"),
+            "Delivery Optimization (service cache)",
+        ),
+    ];
+    for (path, label) in candidates {
+        if !add_folder_item(
+            &mut out,
+            path,
+            label.into(),
+            "update",
+            "caution",
+            true,
+            progress,
+            phase,
+        ) {
+            return None;
+        }
     }
     Some(out)
 }
@@ -284,6 +303,46 @@ fn crash_items(progress: &Progress) -> Option<Vec<CleanupItem>> {
         &mut out,
         system_root().join("Minidump"),
         "Windows system minidumps".into(),
+        "crash",
+        "caution",
+        true,
+        progress,
+        phase,
+    ) {
+        return None;
+    }
+    if let Some(local) = local_app_data() {
+        if !add_folder_item(
+            &mut out,
+            local.join("Microsoft").join("Windows").join("WER"),
+            "Windows Error Reporting (user)".into(),
+            "crash",
+            "caution",
+            false,
+            progress,
+            phase,
+        ) {
+            return None;
+        }
+    }
+    if let Some(pd) = std::env::var_os("ProgramData").map(PathBuf::from) {
+        if !add_folder_item(
+            &mut out,
+            pd.join("Microsoft").join("Windows").join("WER"),
+            "Windows Error Reporting (system)".into(),
+            "crash",
+            "caution",
+            true,
+            progress,
+            phase,
+        ) {
+            return None;
+        }
+    }
+    if !add_folder_item(
+        &mut out,
+        system_root().join("Logs").join("CBS"),
+        "Windows CBS log files".into(),
         "crash",
         "caution",
         true,
@@ -460,15 +519,32 @@ fn allowed_roots_for_category(category: &str) -> Vec<PathBuf> {
             }
         }
         "update" => {
-            roots.push(system_root().join("SoftwareDistribution").join("Download"));
+            let sr = system_root();
+            roots.push(sr.join("SoftwareDistribution").join("Download"));
+            roots.push(sr.join("SoftwareDistribution").join("DeliveryOptimization"));
+            roots.push(
+                sr.join("ServiceProfiles")
+                    .join("NetworkService")
+                    .join("AppData")
+                    .join("Local")
+                    .join("Microsoft")
+                    .join("Windows")
+                    .join("DeliveryOptimization")
+                    .join("Cache"),
+            );
         }
         "crash" => {
             if let Some(l) = local_app_data() {
                 roots.push(l.join("CrashDumps"));
                 roots.push(l.join("D3DSCache"));
                 roots.push(l.join("NVIDIA").join("DXCache"));
+                roots.push(l.join("Microsoft").join("Windows").join("WER"));
+            }
+            if let Some(pd) = std::env::var_os("ProgramData").map(PathBuf::from) {
+                roots.push(pd.join("Microsoft").join("Windows").join("WER"));
             }
             roots.push(system_root().join("Minidump"));
+            roots.push(system_root().join("Logs").join("CBS"));
         }
         _ => {}
     }
