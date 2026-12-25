@@ -126,6 +126,9 @@ export interface InstalledApp {
 	installLocation: string;
 	uninstallString: string;
 	sizeBytes: number;
+	installDate: string;
+	ageMonths: number | null;
+	unusedCandidate: boolean;
 }
 
 export interface PurgeBinEntry {

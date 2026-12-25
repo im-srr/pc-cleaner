@@ -135,6 +135,9 @@ pub struct InstalledApp {
     pub install_location: String,
     pub uninstall_string: String,
     pub size_bytes: u64,
+    pub install_date: String,
+    pub age_months: Option<u32>,
+    pub unused_candidate: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]

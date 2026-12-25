@@ -36,6 +36,7 @@ fn uninstall_roots() -> Vec<(RegKey, &'static str, &'static str)> {
 pub fn list_installed_apps() -> Vec<InstalledApp> {
     let mut apps = Vec::new();
     let mut seen: HashSet<(String, String)> = HashSet::new();
+    let threshold = crate::settings::load().unused_app_months;
 
     for (hive, hive_name, path) in uninstall_roots() {
         let Ok(root) = hive.open_subkey(path) else {
@@ -65,6 +66,8 @@ pub fn list_installed_apps() -> Vec<InstalledApp> {
             let install_location: String = sub.get_value("InstallLocation").unwrap_or_default();
             let uninstall_string: String = sub.get_value("UninstallString").unwrap_or_default();
             let est_kb: u32 = sub.get_value("EstimatedSize").unwrap_or(0);
+            let install_date_raw: String = sub.get_value("InstallDate").unwrap_or_default();
+            let (install_date, age_months) = parse_install_date(&install_date_raw);
 
             if !seen.insert((display.to_lowercase(), version.clone())) {
                 continue;
@@ -81,6 +84,9 @@ pub fn list_installed_apps() -> Vec<InstalledApp> {
                 install_location,
                 uninstall_string,
                 size_bytes: est_kb as u64 * 1024,
+                install_date,
+                age_months,
+                unused_candidate: age_months.map(|m| m >= threshold).unwrap_or(false),
             });
         }
     }
@@ -296,6 +302,44 @@ pub fn scan_leftovers(progress: &Progress) -> Vec<LeftoverItem> {
     out.sort_by(|a, b| b.bytes.cmp(&a.bytes));
     out.truncate(120);
     out
+}
+
+fn current_year_month() -> (i64, i64) {
+    let days = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() / 86_400)
+        .unwrap_or(0) as i64;
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let m = mp + if mp < 10 { 3 } else { -9 };
+    let y = y + if m <= 2 { 1 } else { 0 };
+    (y, m)
+}
+
+/// Parses registry `InstallDate` (YYYYMMDD or YYYY-MM-DD) into a display date and age in months.
+fn parse_install_date(raw: &str) -> (String, Option<u32>) {
+    let digits: String = raw.chars().filter(|c| c.is_ascii_digit()).collect();
+    if digits.len() != 8 {
+        return (String::new(), None);
+    }
+    let (Ok(y), Ok(m), Ok(d)) = (
+        digits[0..4].parse::<i64>(),
+        digits[4..6].parse::<i64>(),
+        digits[6..8].parse::<i64>(),
+    ) else {
+        return (String::new(), None);
+    };
+    if !(2000..=2100).contains(&y) || !(1..=12).contains(&m) || !(1..=31).contains(&d) {
+        return (String::new(), None);
+    }
+    let (cy, cm) = current_year_month();
+    let months = ((cy - y) * 12 + (cm - m)).max(0) as u32;
+    (format!("{y:04}-{m:02}-{d:02}"), Some(months))
 }
 
 fn norm_filename(s: &str) -> String {

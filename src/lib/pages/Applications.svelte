@@ -259,12 +259,12 @@
 		{#if uninstallNote}
 			<span>{uninstallNote}</span>
 		{:else}
-			<span>Uninstall launches the app's own uninstaller, then scans for leftover folders. Store apps and bloatware removal are coming next.</span>
+		<span>Uninstall launches the app's own uninstaller, then scans for leftover folders. "Old install" flags apps installed longer ago than your unused-app threshold (Settings), based on registry install date — it is an estimate, not a usage log.</span>
 		{/if}
 	</div>
 	<div class="toolbar">
 		<SearchInput bind:value={appSearch} placeholder="Search installed apps..." />
-		<span class="count">{filteredApps.length} of {apps.length} apps</span>
+			<span class="count">{filteredApps.length} of {apps.length} apps · {apps.filter((a) => a.unusedCandidate).length} old installs</span>
 	</div>
 
 	<Card padding="none">
@@ -293,8 +293,11 @@
 								<span class="name">
 									{app.name}
 									{#if app.requiresAdmin}<Badge variant="admin">Admin</Badge>{/if}
+									{#if app.unusedCandidate}
+										<Badge variant="caution" icon="clock">Old install{app.ageMonths !== null ? ` · ${app.ageMonths} mo` : ''}</Badge>
+									{/if}
 								</span>
-								<span class="path mono" title={app.installLocation}>{app.installLocation || 'Install location not listed'}</span>
+								<span class="path mono" title={app.installLocation}>{app.installLocation || 'Install location not listed'}{app.installDate ? ` · installed ${app.installDate}` : ''}</span>
 							</div>
 						</div>
 						<span class="mono">{app.version || '—'}</span>
