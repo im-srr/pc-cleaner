@@ -230,10 +230,28 @@ export interface StartupItem {
 	folderPath: string;
 }
 
+export interface ClutterItem {
+	id: string;
+	name: string;
+	path: string;
+	bytes: number;
+	category: string;
+	detail: string;
+	isDir: boolean;
+}
+
+export interface ClutterDeleteItem {
+	path: string;
+	isDir: boolean;
+	bytes: number;
+	category: string;
+}
+
 export type PageId =
 	| 'smartcare'
 	| 'cleanup'
 	| 'applications'
+	| 'clutter'
 	| 'startup'
 	| 'performance'
 	| 'registry'

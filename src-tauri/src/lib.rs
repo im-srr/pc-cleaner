@@ -4,6 +4,7 @@ mod activity;
 mod admin;
 mod apps;
 mod cleanup;
+mod clutter;
 mod core;
 mod jobs;
 mod leftovers;
@@ -393,6 +394,48 @@ async fn scan_leftovers_for_app(
 }
 
 #[tauri::command]
+async fn scan_clutter(
+    kind: String,
+    app: AppHandle,
+    state: State<'_, AppState>,
+    job_id: String,
+) -> Result<JobResult<Vec<clutter::ClutterItem>>, String> {
+    let cancel = state.jobs.register(&job_id);
+    let progress = Progress::new(app, job_id.clone(), cancel);
+    let outcome = tauri::async_runtime::spawn_blocking(move || {
+        let data = match kind.as_str() {
+            "large" => clutter::scan_large_files(&progress),
+            "dev" => clutter::scan_dev_caches(&progress),
+            "installers" => clutter::scan_old_installers(&progress),
+            _ => Vec::new(),
+        };
+        let cancelled = progress.is_cancelled();
+        (data, cancelled)
+    })
+    .await
+    .map_err(|e| format!("Scan failed: {e}"))?;
+    state.jobs.finish(&job_id);
+    Ok(JobResult { data: outcome.0, cancelled: outcome.1 })
+}
+
+#[tauri::command]
+async fn delete_clutter(
+    items: Vec<clutter::ClutterDeleteItem>,
+    job_id: String,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<CleanReport, String> {
+    let cancel = state.jobs.register(&job_id);
+    let progress = Progress::new(app, job_id.clone(), cancel);
+    let report = tauri::async_runtime::spawn_blocking(move || clutter::delete(&items, &progress))
+        .await
+        .map_err(|e| format!("Clean failed: {e}"))?;
+    state.jobs.finish(&job_id);
+    log_clean("clutter", "Cleaned clutter", "Moved clutter items to the Purge Bin", &report);
+    Ok(report)
+}
+
+#[tauri::command]
 async fn list_store_apps() -> Result<Vec<store_apps::StoreApp>, String> {
     tauri::async_runtime::spawn_blocking(store_apps::list_store_apps)
         .await
@@ -511,6 +554,8 @@ pub fn run() {
             list_store_apps,
             list_bloatware,
             remove_bloatware,
+            scan_clutter,
+            delete_clutter,
         ])
         .setup(|app| {
             if cfg!(debug_assertions) {
