@@ -5,7 +5,7 @@
 	import ToastStack from './lib/ui/ToastStack.svelte';
 	import { settings } from './lib/stores/settings.svelte';
 	import { jobs } from './lib/stores/jobs.svelte';
-	import { adminStatus, checkUpdates, monitorSetActive, openReleases, restartElevated } from './lib/api';
+	import { adminStatus, monitorSetActive, restartElevated } from './lib/api';
 	import { toasts } from './lib/stores/toasts.svelte';
 	import type { PageId } from './lib/types';
 
@@ -77,8 +77,9 @@
 	});
 
 	$effect(() => {
-		const live = activePage === 'smartcare' || activePage === 'performance';
-		monitorSetActive(live, settings.value.monitorIntervalMs).catch(() => {});
+		const active = activePage === 'smartcare' || activePage === 'performance';
+		const full = activePage === 'performance';
+		monitorSetActive(active, settings.value.monitorIntervalMs, full).catch(() => {});
 	});
 
 	onMount(() => {
@@ -92,23 +93,6 @@
 			}
 			if (!disposed) ready = true;
 			await measureIndicator();
-
-			if (settings.value.checkUpdates) {
-				checkUpdates()
-					.then((info) => {
-						if (disposed || !info.updateAvailable || !info.latest) return;
-						toasts.info(`Update available: v${info.latest}`, 'A new version is published on GitHub Releases.', {
-							actionLabel: 'View release',
-							onAction: () => {
-								openReleases().catch(() => {});
-							},
-							duration: 12000,
-						});
-					})
-					.catch(() => {
-						// Offline or update endpoint unavailable — stay silent.
-					});
-			}
 		})();
 
 		const observer = new ResizeObserver(() => measureIndicator());

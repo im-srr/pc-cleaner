@@ -68,3 +68,37 @@ pub fn restart_elevated(app: &AppHandle) -> Result<(), String> {
 pub fn restart_elevated(_app: &AppHandle) -> Result<(), String> {
     Err("Not supported on this platform".into())
 }
+
+/// Opens a URL or folder with the user's default shell handler (no cmd.exe child process).
+#[cfg(windows)]
+pub fn shell_open(target: &str) -> Result<(), String> {
+    use std::mem::size_of;
+    use windows::core::PCWSTR;
+    use windows::Win32::UI::Shell::{ShellExecuteExW, SHELLEXECUTEINFOW};
+    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+    let verb: Vec<u16> = "open\0".encode_utf16().collect();
+    let file: Vec<u16> = target
+        .encode_utf16()
+        .chain(std::iter::once(0))
+        .collect();
+
+    unsafe {
+        let mut info: SHELLEXECUTEINFOW = std::mem::zeroed();
+        info.cbSize = size_of::<SHELLEXECUTEINFOW>() as u32;
+        info.fMask = 0;
+        info.lpVerb = PCWSTR::from_raw(verb.as_ptr());
+        info.lpFile = PCWSTR::from_raw(file.as_ptr());
+        info.nShow = SW_SHOWNORMAL.0 as i32;
+        let result = ShellExecuteExW(&mut info);
+        if result.is_err() {
+            return Err("Could not open the target with Windows Shell".to_string());
+        }
+    }
+    Ok(())
+}
+
+#[cfg(not(windows))]
+pub fn shell_open(_target: &str) -> Result<(), String> {
+    Err("Not supported on this platform".into())
+}

@@ -6,7 +6,6 @@
 	import Badge from '../ui/Badge.svelte';
 	import Icon from '../ui/Icon.svelte';
 	import SegmentedControl from '../ui/SegmentedControl.svelte';
-	import Toggle from '../ui/Toggle.svelte';
 	import {
 		adminStatus,
 		checkUpdates,
@@ -213,7 +212,7 @@
 		<div class="setting-row">
 			<div class="label">
 				<span>Keep cleaned items for</span>
-				<span class="hint">Older items are removed automatically when the app starts.</span>
+				<span class="hint">Older items can be removed from the Purge Bin page with Remove expired. Nothing is deleted at startup.</span>
 			</div>
 			<SegmentedControl
 				value={String(settings.value.purgeBinRetentionDays)}
@@ -303,23 +302,12 @@
 		</div>
 		<div class="setting-row">
 			<div class="label">
-				<span>Notify me about new releases</span>
-				<span class="hint">Saved for the signed in-app updater arriving in a later phase. Nothing is downloaded automatically.</span>
-			</div>
-			<Toggle
-				checked={settings.value.checkUpdates}
-				label="Notify me about new releases"
-				onChange={(v) => settings.update({ checkUpdates: v })}
-			/>
-		</div>
-		<div class="setting-row">
-			<div class="label">
 				<span>Updates</span>
 				<span class="hint">
 					{#if updateMessage}
 						{updateMessage}
 					{:else}
-						New versions install per-user from GitHub Releases without losing settings or the Purge Bin.
+						No background network checks run automatically. Check on demand using Windows' built-in HTTP client.
 					{/if}
 				</span>
 			</div>

@@ -143,7 +143,6 @@ export interface AppSettings {
 	purgeBinRetentionDays: number;
 	excludedPaths: string[];
 	unusedAppMonths: number;
-	checkUpdates: boolean;
 }
 
 export interface ProfileInfo {

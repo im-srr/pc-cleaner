@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "pc-cleaner",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "identifier": "com.rasel.pc-cleaner",
   "build": {
     "frontendDist": "../dist",
@@ -19,7 +19,8 @@
         "minHeight": 620,
         "center": true,
         "resizable": true,
-        "fullscreen": false
+        "fullscreen": false,
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,msEdgeIdentity --disable-background-networking --disable-component-update --disable-sync --disable-domain-reliability --no-first-run"
       }
     ],
     "security": {
@@ -29,6 +30,13 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "publisher": "Rasel",
+    "copyright": "Copyright (c) 2026 Rasel",
+    "category": "Utility",
+    "shortDescription": "PC Cleaner - system monitor and cleanup utility",
+    "longDescription": "PC Cleaner is a lightweight native Windows utility for low-end PCs that finds and cleans junk files, leftover folders and broken registry entries, with a restorable Purge Bin.",
+    "homepage": "https://github.com/im-srr/pc-cleaner",
+    "license": "MIT",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

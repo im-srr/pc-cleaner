@@ -12,6 +12,7 @@
 		deletePurgeBinEntry,
 		emptyPurgeBin,
 		listPurgeBin,
+		prunePurgeBin,
 		restorePurgeBin,
 	} from '../api';
 	import { settings } from '../stores/settings.svelte';
@@ -27,6 +28,7 @@
 	let selected = $state<Set<string>>(new Set());
 	let deleteOpen = $state(false);
 	let emptyOpen = $state(false);
+	let pruneOpen = $state(false);
 
 	let selectedItems = $derived(entries.filter((e) => selected.has(e.id)));
 	let selectedBytes = $derived(selectedItems.reduce((sum, e) => sum + e.bytes, 0));
@@ -133,6 +135,28 @@
 			working = false;
 		}
 	}
+
+	async function pruneExpiredNow() {
+		pruneOpen = false;
+		if (working) return;
+		working = true;
+		try {
+			const report = await prunePurgeBin();
+			if (report.deletedCount > 0) {
+				toasts.success(
+					'Expired Purge Bin items removed',
+					`${report.deletedCount} item${report.deletedCount === 1 ? '' : 's'} older than ${settings.value.purgeBinRetentionDays} days permanently deleted.`,
+				);
+			} else {
+				toasts.info('No expired items', 'Nothing in the Purge Bin is older than the retention limit yet.');
+			}
+			await load();
+		} catch (e) {
+			toasts.error('Could not remove expired items', String(e));
+		} finally {
+			working = false;
+		}
+	}
 </script>
 
 <PageHeader
@@ -140,6 +164,11 @@
 	subtitle="Cleaned files and folders wait here before being permanently deleted. Restore anything that is still needed."
 >
 	<Button variant="secondary" icon="refresh" loading={loading} onclick={load}>Refresh</Button>
+	{#if settings.value.purgeBinRetentionDays > 0 && entries.length > 0}
+		<Button variant="ghost" icon="clock" disabled={working} onclick={() => (pruneOpen = true)}>
+			Remove expired
+		</Button>
+	{/if}
 	{#if entries.length > 0}
 		<Button variant="danger" icon="trash" loading={working} onclick={() => (emptyOpen = true)}>Empty bin</Button>
 	{/if}
@@ -150,7 +179,7 @@
 	<span>
 		{entries.length} item{entries.length === 1 ? '' : 's'} · {formatBytes(totalBytes)} waiting
 		{#if settings.value.purgeBinRetentionDays > 0}
-			· items older than {settings.value.purgeBinRetentionDays} days are removed automatically
+			· items older than {settings.value.purgeBinRetentionDays} days can be removed with <strong>Remove expired</strong>
 		{:else}
 			· automatic removal is off
 		{/if}
@@ -234,6 +263,16 @@
 	danger
 	onCancel={() => (deleteOpen = false)}
 	onConfirm={deleteSelected}
+/>
+
+<Dialog
+	open={pruneOpen}
+	title="Remove expired Purge Bin items?"
+	message={`Items older than ${settings.value.purgeBinRetentionDays} days will be permanently deleted. Newer items stay restorable.`}
+	confirmLabel="Remove expired"
+	danger
+	onCancel={() => (pruneOpen = false)}
+	onConfirm={pruneExpiredNow}
 />
 
 <Dialog

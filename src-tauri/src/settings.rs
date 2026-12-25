@@ -16,7 +16,6 @@ pub struct AppSettings {
     pub purge_bin_retention_days: u32,
     pub excluded_paths: Vec<String>,
     pub unused_app_months: u32,
-    pub check_updates: bool,
 }
 
 impl Default for AppSettings {
@@ -30,7 +29,6 @@ impl Default for AppSettings {
             purge_bin_retention_days: 30,
             excluded_paths: Vec::new(),
             unused_app_months: 6,
-            check_updates: true,
         }
     }
 }

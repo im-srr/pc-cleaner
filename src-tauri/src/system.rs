@@ -15,6 +15,7 @@ pub struct MonitorService {
 struct Inner {
     shared: Mutex<Shared>,
     active: AtomicBool,
+    full: AtomicBool,
     interval_ms: AtomicU64,
     signal: Mutex<()>,
     condvar: Condvar,
@@ -29,9 +30,10 @@ struct Shared {
 struct Monitor {
     sys: System,
     disks: Disks,
-    networks: Networks,
+    networks: Option<Networks>,
     last_net: Option<(Instant, u64, u64)>,
     gpus: Vec<GpuInfo>,
+    gpus_loaded: bool,
     is_admin: bool,
 }
 
@@ -45,23 +47,34 @@ impl Monitor {
         sys.refresh_cpu_usage();
         sys.refresh_memory();
         let disks = Disks::new_with_refreshed_list();
-        let networks = Networks::new_with_refreshed_list();
         Self {
             sys,
             disks,
-            networks,
+            networks: None,
             last_net: None,
-            gpus: detect_gpus(),
+            gpus: Vec::new(),
+            gpus_loaded: false,
             is_admin: is_elevated(),
         }
     }
 
-    fn sample(&mut self) -> (SystemStats, Vec<ProcessInfo>) {
+    fn sample(&mut self, full: bool) -> (SystemStats, Vec<ProcessInfo>) {
         self.sys.refresh_cpu_usage();
         self.sys.refresh_memory();
         self.disks.refresh(true);
-        self.networks.refresh(true);
-        self.sys.refresh_processes(ProcessesToUpdate::All, true);
+        if full {
+            if self.networks.is_none() {
+                self.networks = Some(Networks::new_with_refreshed_list());
+            }
+            if let Some(net) = self.networks.as_mut() {
+                net.refresh(true);
+            }
+            if !self.gpus_loaded {
+                self.gpus = detect_gpus();
+                self.gpus_loaded = true;
+            }
+            self.sys.refresh_processes(ProcessesToUpdate::All, true);
+        }
 
         let cpus = self.sys.cpus();
         let per_core: Vec<f32> = cpus.iter().map(|c| round1(c.cpu_usage())).collect();
@@ -122,22 +135,30 @@ impl Monitor {
 
         let mut total_rx = 0u64;
         let mut total_tx = 0u64;
-        for (_name, data) in self.networks.iter() {
-            total_rx = total_rx.saturating_add(data.total_received());
-            total_tx = total_tx.saturating_add(data.total_transmitted());
+        if let Some(net) = self.networks.as_ref() {
+            for (_name, data) in net.iter() {
+                total_rx = total_rx.saturating_add(data.total_received());
+                total_tx = total_tx.saturating_add(data.total_transmitted());
+            }
         }
 
         let now = Instant::now();
-        let (received_per_sec, transmitted_per_sec) = match self.last_net {
-            Some((t, rx, tx)) => {
-                let secs = now.duration_since(t).as_secs_f64().max(0.001);
-                let drx = total_rx.saturating_sub(rx) as f64 / secs;
-                let dtx = total_tx.saturating_sub(tx) as f64 / secs;
-                (drx as u64, dtx as u64)
+        let (received_per_sec, transmitted_per_sec) = if full {
+            match self.last_net {
+                Some((t, rx, tx)) => {
+                    let secs = now.duration_since(t).as_secs_f64().max(0.001);
+                    let drx = total_rx.saturating_sub(rx) as f64 / secs;
+                    let dtx = total_tx.saturating_sub(tx) as f64 / secs;
+                    (drx as u64, dtx as u64)
+                }
+                None => (0, 0),
             }
-            None => (0, 0),
+        } else {
+            (0, 0)
         };
-        self.last_net = Some((now, total_rx, total_tx));
+        if full {
+            self.last_net = Some((now, total_rx, total_tx));
+        }
 
         let network = NetworkStats {
             received_per_sec,
@@ -146,21 +167,24 @@ impl Monitor {
             total_transmitted: total_tx,
         };
 
-        let processes: Vec<ProcessInfo> = self
-            .sys
-            .processes()
-            .values()
-            .map(|p| ProcessInfo {
-                pid: p.pid().as_u32(),
-                name: p.name().to_string_lossy().to_string(),
-                cpu: round1(p.cpu_usage()),
-                memory: p.memory(),
-                exe: p
-                    .exe()
-                    .map(|e| e.to_string_lossy().to_string())
-                    .unwrap_or_default(),
-            })
-            .collect();
+        let processes: Vec<ProcessInfo> = if full {
+            self.sys
+                .processes()
+                .values()
+                .map(|p| ProcessInfo {
+                    pid: p.pid().as_u32(),
+                    name: p.name().to_string_lossy().to_string(),
+                    cpu: round1(p.cpu_usage()),
+                    memory: p.memory(),
+                    exe: p
+                        .exe()
+                        .map(|e| e.to_string_lossy().to_string())
+                        .unwrap_or_default(),
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
 
         let stats = SystemStats {
             cpu,
@@ -174,7 +198,7 @@ impl Monitor {
                 .or_else(System::name)
                 .unwrap_or_else(|| "Windows".to_string()),
             os_version: System::os_version().unwrap_or_default(),
-            process_count: self.sys.processes().len(),
+            process_count: if full { self.sys.processes().len() } else { 0 },
             is_admin: self.is_admin,
         };
         (stats, processes)
@@ -186,6 +210,7 @@ impl MonitorService {
         let inner = Arc::new(Inner {
             shared: Mutex::new(Shared::default()),
             active: AtomicBool::new(false),
+            full: AtomicBool::new(false),
             interval_ms: AtomicU64::new(2000),
             signal: Mutex::new(()),
             condvar: Condvar::new(),
@@ -197,8 +222,11 @@ impl MonitorService {
         Self { inner }
     }
 
-    pub fn set_active(&self, active: bool) {
+    pub fn set_mode(&self, active: bool, full: bool) {
         self.inner.active.store(active, Ordering::Relaxed);
+        self.inner
+            .full
+            .store(active && full, Ordering::Relaxed);
         let _guard = self.inner.signal.lock();
         self.inner.condvar.notify_all();
     }
@@ -260,7 +288,8 @@ fn monitor_loop(inner: Arc<Inner>) {
             }
         }
         if let Some(m) = monitor.as_mut() {
-            let (stats, processes) = m.sample();
+            let full = inner.full.load(Ordering::Relaxed);
+            let (stats, processes) = m.sample(full);
             if let Ok(mut shared) = inner.shared.lock() {
                 shared.stats = Some(stats);
                 shared.processes = processes;

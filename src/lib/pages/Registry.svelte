@@ -191,7 +191,7 @@
 
 <PageHeader
 	title="Registry"
-	subtitle="Find uninstall entries, startup items and App Paths that point to files that no longer exist. A .reg backup is exported before anything is deleted."
+	subtitle="Find uninstall entries, startup items and App Paths that point to files that no longer exist. A native backup is saved before anything is deleted and can be restored from the Backups tab."
 >
 	{#if tab === 'issues'}
 		<Button
@@ -320,7 +320,7 @@
 			<EmptyState
 				icon="shield"
 				title="No registry backups yet"
-				description="A backup is created automatically whenever the Registry Cleaner deletes entries. Backups can be restored here."
+				description="A native backup is created automatically whenever the Registry Cleaner deletes entries. Backups can be restored here without external tools."
 			/>
 		{:else}
 			<div class="backups">
@@ -330,7 +330,7 @@
 						<div class="backup-info">
 							<div class="backup-title">{backup.description}</div>
 							<div class="backup-meta">
-								{formatDate(backup.createdAt)} · {backup.fileCount} file{backup.fileCount === 1 ? '' : 's'} · {formatBytes(backup.bytes)} · <span class="mono">{backup.id}</span>
+								{formatDate(backup.createdAt)} · {backup.fileCount} backup file{backup.fileCount === 1 ? '' : 's'} · {formatBytes(backup.bytes)} · <span class="mono">{backup.id}</span>
 							</div>
 						</div>
 						<span class="backup-time">{relativeTime(backup.createdAt)}</span>
@@ -345,7 +345,7 @@
 <Dialog
 	open={confirmOpen}
 	title="Delete selected registry entries?"
-	message={`${pending.length} registry entr${pending.length === 1 ? 'y' : 'ies'} will be backed up as a .reg file and then deleted. You can restore the backup from the Backups tab.`}
+	message={`${pending.length} registry entr${pending.length === 1 ? 'y' : 'ies'} will be backed up and then deleted. You can restore the backup from the Backups tab.`}
 	confirmLabel={`Delete ${pending.length}`}
 	danger
 	onCancel={() => (confirmOpen = false)}
