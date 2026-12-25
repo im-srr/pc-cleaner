@@ -354,6 +354,47 @@ fn crash_items(progress: &Progress) -> Option<Vec<CleanupItem>> {
     Some(out)
 }
 
+fn privacy_items(progress: &Progress) -> Option<Vec<CleanupItem>> {
+    let phase = "Scanning recent items and jump lists";
+    progress.phase(phase);
+    let mut out = Vec::new();
+    let Some(appdata) = std::env::var_os("APPDATA").map(PathBuf::from) else {
+        return Some(out);
+    };
+    let recent = appdata.join("Microsoft").join("Windows").join("Recent");
+    let dirs = [
+        recent.clone(),
+        recent.join("AutomaticDestinations"),
+        recent.join("CustomDestinations"),
+    ];
+    for dir in dirs {
+        if !dir.is_dir() || is_reparse_point(&dir) {
+            continue;
+        }
+        let Ok(rd) = fs::read_dir(&dir) else { continue };
+        for (i, entry) in rd.flatten().enumerate() {
+            if progress.is_cancelled() {
+                return None;
+            }
+            if i % 50 == 0 {
+                progress.emit(phase, i as u64, None, None, Some(&dir.to_string_lossy()));
+            }
+            let path = entry.path();
+            if !path.is_file() || is_reparse_point(&path) || is_excluded(&path) {
+                continue;
+            }
+            let bytes = entry.metadata().map(|m| m.len()).unwrap_or(0);
+            if bytes == 0 {
+                continue;
+            }
+            let label = entry.file_name().to_string_lossy().to_string();
+            out.push(make_item(&path, label, bytes, false, "privacy", "safe", false, "path"));
+        }
+    }
+    out.sort_by(|a, b| b.bytes.cmp(&a.bytes));
+    Some(out)
+}
+
 #[cfg(windows)]
 fn recycle_bin_item() -> Option<CleanupItem> {
     use windows::core::PCWSTR;
@@ -486,6 +527,21 @@ pub fn scan(progress: &Progress) -> Vec<CleanupCategory> {
         return cats;
     }
 
+    let Some(privacy) = privacy_items(progress) else {
+        return cats;
+    };
+    push_category(
+        &mut cats,
+        "privacy",
+        "Recent Items & Jump Lists",
+        "Shortcuts Windows keeps for recently opened files and apps; rebuilt automatically as you use Windows",
+        "clock",
+        privacy,
+    );
+    if progress.is_cancelled() {
+        return cats;
+    }
+
     #[cfg(windows)]
     if let Some(item) = recycle_bin_item() {
         push_category(
@@ -532,6 +588,14 @@ fn allowed_roots_for_category(category: &str) -> Vec<PathBuf> {
                     .join("DeliveryOptimization")
                     .join("Cache"),
             );
+        }
+        "privacy" => {
+            if let Some(a) = std::env::var_os("APPDATA").map(PathBuf::from) {
+                let recent = a.join("Microsoft").join("Windows").join("Recent");
+                roots.push(recent.clone());
+                roots.push(recent.join("AutomaticDestinations"));
+                roots.push(recent.join("CustomDestinations"));
+            }
         }
         "crash" => {
             if let Some(l) = local_app_data() {
