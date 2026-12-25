@@ -2,23 +2,55 @@
 
 All notable changes to PC Cleaner are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.6.0] - 2026-12-25
 
-### Added (towards v0.6.0, in progress)
+### Added
 
-- **Startup Manager** (new Startup page): enumerates Run/RunOnce (HKLM/HKCU/WOW6432) and Startup folders with `StartupApproved` state, validated server-side toggles, native registry backup before removal, folder shortcuts moved to the Purge Bin, open-location via validated paths, admin-gated HKLM actions.
-- **Deep uninstaller + targeted leftover scan**: installed apps now include hive/key path/admin flag; Uninstall resolves the registry entry server-side, launches the app's own uninstaller visibly (no hidden window/shell), waits for exit, then runs a targeted leftover scan with `High` / `Medium` / `Low` confidence and remaining-installed-app exclusion. Leftover list shows confidence badges.
-- **Native Store/Appx + bloatware removal (no PowerShell):** `store_apps.rs` uses Windows Runtime `PackageManager::FindPackages` / `RemovePackageAsync` with COM initialized on worker threads. Store packages are listed in a new "Store & bloatware" tab; a curated allowlist of 16 optional inbox apps (never Start/Search/Photos/Store/Defender/runtime packages) can be removed per-user and shows install state + descriptions. Removal is validated server-side against the allowlist; 2 new tests (17 total pass).
-- **Unused-app heuristic:** installed apps display registry `InstallDate`, age in months, and an "Old install" badge when older than the configurable unused-app threshold (Settings → unusedAppMonths, default 6); clearly labelled as install-age estimate, never auto-uninstalled.
-- **Clutter workstream (part 1):** new Clutter page + `clutter.rs` with cancellable scans for **large files** (≥50 MB, user profile, depth-limited, skips AppData/system/dirs), **developer caches** (npm, Yarn, pnpm, pip, VS Code CachedData, Cargo registry, Gradle, NuGet; plus `node_modules` under common project folders (bounded recursive search up to depth 4, never descends into `node_modules`, caches or hidden dirs)) and **old installers** in Downloads. Deletion is validated against per-category roots/exclusions/reparse points and moves everything to the Purge Bin; no hidden child processes.
-- **Clutter — empty folders:** added an Empty folders tab + cancellable bounded scan (depth 5, skips AppData/system/hidden/build dirs/reparse points); server-side validation and Purge Bin deletion via the existing `empty_folder` category. `cargo check` and `svelte-check` clean.
-- **Cleanup expansion:** Windows Update category now includes Delivery Optimization caches (SoftwareDistribution and NetworkService cache paths); Crash category now includes user + system Windows Error Reporting (WER) folders and Windows CBS logs. All new targets are admin-tagged, caution-labelled and registered in their category allowlist roots.
-- **Privacy traces in Cleanup:** new "Recent Items & Jump Lists" category scans files in `%APPDATA%\Microsoft\Windows\Recent` (`AutomaticDestinations` / `CustomDestinations` jump lists too), cancelled via job token and validated against those exact allowlist roots before moving to the Purge Bin. (Does not touch cookies, history or profiles.)
-- 4 new Rust tests (uninstall key validation, command parsing, startup validation).
+#### Applications
+- **Deep uninstaller + targeted leftover scan:** installed apps now include hive/key path and an admin flag; Uninstall resolves the registry entry server-side, launches the app's own uninstaller visibly (no hidden window/shell), waits for exit, then runs a targeted leftover scan with `High` / `Medium` / `Low` confidence and remaining-installed-app exclusion. The leftover list shows confidence badges.
+- **Startup Manager** (new Startup page): enumerates Run/RunOnce (HKLM/HKCU/WOW6432) and Startup folders with `StartupApproved` state, validated server-side toggles, native registry backup before removal, folder shortcuts moved to the Purge Bin, open-location via validated paths, and admin-gated HKLM actions.
+- **Native Store/Appx + bloatware removal (no PowerShell):** `store_apps.rs` uses Windows Runtime `PackageManager::FindPackages` / `RemovePackageAsync` with COM initialized on worker threads. Store packages are listed in a "Store & bloatware" tab; a curated allowlist of 16 optional inbox apps (never Start/Search/Photos/Store/Defender/runtime packages) can be removed per-user with install state and descriptions. Removal is validated server-side against the allowlist.
+- **Unused-app heuristic:** installed apps display registry `InstallDate`, install age in months, and an "Old install" badge when older than the configurable threshold (Settings → unused-app months, default 6). Clearly labelled as an install-age estimate and never auto-uninstalled.
 
-### Added (build tooling)
+#### Clutter
+- **New Clutter page + `clutter.rs`** with cancellable scans for **large files** (≥50 MB in the user profile, depth-limited, skips AppData/system/reparse points), **developer caches** (npm, Yarn, pnpm, pip, VS Code CachedData, Cargo registry, Gradle, NuGet) plus bounded **`node_modules`** discovery under common project folders, **old installers** in Downloads, and **empty folders** (depth 5, skips AppData/system/hidden/build dirs).
+- **Duplicate finder:** groups identical files by size, first 64 KB and full hash; pre-selects every copy except the oldest keeper per group; deletions move to the Purge Bin after confirmation.
+- **Space Lens:** folder size analyzer with breadcrumb navigation, per-child size bars and bounded recursive measurement without following links.
+- All clutter deletion is validated against category roots, exclusions and reparse points and moves items to the Purge Bin; no child processes.
 
+#### Cleanup expansion
+- **Delivery Optimization caches** added to the Windows Update category (SoftwareDistribution and NetworkService cache paths).
+- **Windows Error Reporting (WER) folders and CBS logs** added to the Crash category (user + system locations).
+- **Recent Items & Jump Lists** privacy category scans `%APPDATA%\Microsoft\Windows\Recent` (`AutomaticDestinations` / `CustomDestinations` included), cancellable and validated against exact allowlist roots before moving to the Purge Bin. Does not touch cookies, history or profiles.
+- New admin-tagged targets are caution-labelled and registered in their category allowlist roots.
+
+#### Performance
+- **Sparklines** on the Performance page for CPU, memory and network history.
+- **Native taskbar resource monitor:** optional Win32 layered overlay docked beside the system tray (or floating above the taskbar when the tray area cannot be resolved), drawn by a dedicated Rust worker with GDI (`UpdateLayeredWindow`) — no second WebView and no helper process. Shows network rate, CPU, GPU, memory and disk with 1 s / 2 s / 5 s refresh, click-through by default, per-metric toggles and `--` for missing sensors. GPU/disk counters use native PDH.
+
+#### Tweaks
+- **Curated Tweaks workspace** (new Tweaks page + `tweaks.rs`) with 10 reversible tweaks: Power plan (Balanced / High performance / Power saver), Best performance visual effects, Show file extensions, Turn off advertising ID, Disable tailored experiences, Turn off suggested content, Disable Windows feedback requests, Minimize diagnostic data (policy), Disable telemetry service (DiagTrack), and Disable SysMain (Superfetch).
+- Every tweak saves its original state server-side (`%APPDATA%\PC-Cleaner\Tweaks\state.json`) before applying, supports individual **Revert** and **Restore all**, uses native Windows/registry APIs only, and admin-gated entries re-check process elevation.
+
+#### Signed auto-update
+- Added Tauri updater + process plugins (`tauri-plugin-updater`, `tauri-plugin-process`, `@tauri-apps/plugin-updater`, `@tauri-apps/plugin-process`) and capability permissions `updater:default` / `process:default`.
+- `bundle.createUpdaterArtifacts: true` with minisign keypair; public key and `plugins.updater` endpoint (`https://github.com/im-srr/pc-cleaner/releases/latest/download/latest.json`) live in `tauri.conf.json`. Private key is never committed.
+- `.github/workflows/release.yml` passes `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` secrets to tauri-action, generates/upload `latest.json` (preferring NSIS), and keeps draft-release behavior.
+- Settings → Updates now uses the signed updater on manual click: shows an Update dialog with version, release notes, size and download progress, then installs and relaunches; "Later" dismisses. Handles "up to date" and errors gracefully, falling back to the existing native WinHTTP check and Releases link. Nothing runs at startup.
+
+#### Settings, shortcuts & polish
+- **Settings export/import:** `export_settings` writes validated settings JSON to `%APPDATA%\PC-Cleaner\exports\settings-YYYYMMDD-HHMMSS.json`; `import_settings(path)` validates the path stays inside that exports directory, parses and sanitizes the file, saves it and updates the monitor/taskbar. Settings UI adds Export settings and Import settings controls with confirmation and toasts.
+- **Keyboard shortcuts:** `Ctrl+1` … `Ctrl+9` switch sidebar pages in nav order; ignored while typing in inputs/textareas or while a dialog is open.
+- Accessibility polish: aria labels on icon-only Startup actions and labeled update progress.
+
+#### Build tooling
 - Added fast iteration scripts: `npm run dev:app` (Tauri dev + HMR), `npm run check:rust`, `npm run test:rust`, `npm run build:fast` (debug build with embedded UI, no installer/LTO), and `npm run build:installer` (release NSIS only). Documented the workflow in the README "Build times & fast iteration" section.
+
+### Security
+
+- Carried forward all v0.2.1 antivirus/security hardening: no hidden `cmd`/`curl`/`reg`/PowerShell child processes from app code, native WinHTTP manual update check, ShellExecute for links/folders, pure-Rust typed registry backups, no startup network request or file deletion, and WebView2 background networking disabled.
+- Signed updates are verified against the embedded minisign public key before installation; update download/install only starts from an explicit manual click.
+- New commands validate inputs server-side: startup items, uninstall registry entries, Store package allowlist, clutter paths, tweak ids/power plans, settings import path, and the update asset size probe (restricted to this repository's GitHub release URLs).
 
 ## [0.2.1] - 2026-12-25
 

@@ -1,9 +1,10 @@
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-use crate::core::paths::app_data_dir;
+use crate::core::paths::{app_data_dir, path_eq, resolve_path, validate_allowed_target};
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
@@ -121,6 +122,108 @@ pub fn save(settings: AppSettings) -> Result<AppSettings, String> {
     Ok(settings)
 }
 
+/// Folder that holds user-exported settings snapshots.
+pub fn exports_dir() -> PathBuf {
+    app_data_dir().join("exports")
+}
+
+/// Maximum accepted size of an imported settings file.
+const MAX_IMPORT_BYTES: u64 = 512 * 1024;
+
+fn civil_from_days(days: i64) -> (i64, u32, u32) {
+    // Howard Hinnant's `civil_from_days` algorithm (proleptic Gregorian, UTC).
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = (if mp < 10 { mp + 3 } else { mp - 9 }) as u32;
+    (if m <= 2 { y + 1 } else { y }, m, d)
+}
+
+/// Formats Unix seconds as `YYYYMMDD-HHMMSS` in UTC.
+fn export_timestamp(unix_secs: u64) -> String {
+    let days = (unix_secs / 86_400) as i64;
+    let rem = unix_secs % 86_400;
+    let (year, month, day) = civil_from_days(days);
+    format!(
+        "{year:04}{month:02}{day:02}-{:02}{:02}{:02}",
+        rem / 3600,
+        (rem % 3600) / 60,
+        rem % 60
+    )
+}
+
+/// Writes the current validated settings to `exports/settings-YYYYMMDD-HHMMSS.json`
+/// and returns the absolute path of the written file.
+pub fn export_settings() -> Result<String, String> {
+    let settings = load();
+    let dir = exports_dir();
+    fs::create_dir_all(&dir).map_err(|e| format!("Could not create exports folder: {e}"))?;
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let stamp = export_timestamp(now);
+    let mut path = dir.join(format!("settings-{stamp}.json"));
+    let mut suffix = 2u32;
+    while path.exists() {
+        path = dir.join(format!("settings-{stamp}-{suffix}.json"));
+        suffix += 1;
+    }
+    let json = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
+    let tmp = dir.join(format!("settings-{stamp}.json.tmp"));
+    fs::write(&tmp, json).map_err(|e| format!("Could not write settings export: {e}"))?;
+    fs::rename(&tmp, &path).map_err(|e| format!("Could not save settings export: {e}"))?;
+    Ok(path.to_string_lossy().to_string())
+}
+
+/// Validates that `path` is an existing `.json` file directly inside `exports`.
+fn validate_import_path_in(path: &str, exports: &Path) -> Result<PathBuf, String> {
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        return Err("Choose a settings export file first".into());
+    }
+    let candidate = PathBuf::from(trimmed);
+    if !candidate.is_absolute() {
+        return Err("The settings export path must be absolute".into());
+    }
+    if !candidate
+        .extension()
+        .map(|ext| ext.eq_ignore_ascii_case("json"))
+        .unwrap_or(false)
+    {
+        return Err("Settings exports must be .json files".into());
+    }
+    let resolved = validate_allowed_target(&candidate, exports, false)?;
+    let root = resolve_path(exports).ok_or_else(|| "Invalid exports folder".to_string())?;
+    if resolved.parent().map(|p| !path_eq(p, &root)).unwrap_or(true) {
+        return Err("Settings can only be imported from the exports folder".into());
+    }
+    let meta = fs::metadata(&resolved).map_err(|_| "The selected settings export does not exist".to_string())?;
+    if !meta.is_file() {
+        return Err("The selected settings export is not a file".into());
+    }
+    if meta.len() > MAX_IMPORT_BYTES {
+        return Err("The selected settings export is too large".into());
+    }
+    Ok(resolved)
+}
+
+/// Parses, sanitizes and saves a settings export that lives in the app's
+/// exports folder. Returns the saved settings.
+pub fn import_settings(path: &str) -> Result<AppSettings, String> {
+    let resolved = validate_import_path_in(path, &exports_dir())?;
+    let content = fs::read_to_string(&resolved)
+        .map_err(|e| format!("Could not read the settings export: {e}"))?;
+    let parsed: AppSettings =
+        serde_json::from_str(&content).map_err(|e| format!("Invalid settings export: {e}"))?;
+    save(parsed)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -189,5 +292,45 @@ mod tests {
         assert_eq!(v["taskbarClickThrough"], false);
         assert_eq!(v["taskbarMetrics"]["showMem"], false);
         assert_eq!(v["taskbarMetrics"]["showDisk"], true);
+    }
+
+    #[test]
+    fn export_timestamp_formats_utc() {
+        assert_eq!(export_timestamp(0), "19700101-000000");
+        assert_eq!(export_timestamp(1_700_000_000), "20231114-221320");
+    }
+
+    #[test]
+    fn import_path_validation_requires_exports_location() {
+        let root = std::env::temp_dir().join(format!("pc-cleaner-settings-test-{}", std::process::id()));
+        let exports = root.join("exports");
+        std::fs::create_dir_all(&exports).unwrap();
+        let inside = exports.join("settings-20261225-120000.json");
+        std::fs::write(&inside, "{}").unwrap();
+        assert!(validate_import_path_in(&inside.to_string_lossy(), &exports).is_ok());
+
+        let outside = root.join("settings-outside.json");
+        std::fs::write(&outside, "{}").unwrap();
+        assert!(validate_import_path_in(&outside.to_string_lossy(), &exports).is_err());
+
+        let non_json = exports.join("settings.txt");
+        std::fs::write(&non_json, "{}").unwrap();
+        assert!(validate_import_path_in(&non_json.to_string_lossy(), &exports).is_err());
+
+        assert!(validate_import_path_in("relative.json", &exports).is_err());
+
+        let nested = exports.join("nested");
+        std::fs::create_dir_all(&nested).unwrap();
+        let nested_file = nested.join("settings-nested.json");
+        std::fs::write(&nested_file, "{}").unwrap();
+        assert!(validate_import_path_in(&nested_file.to_string_lossy(), &exports).is_err());
+
+        assert!(validate_import_path_in(&exports.to_string_lossy(), &exports).is_err());
+        assert!(validate_import_path_in("", &exports).is_err());
+
+        let traversal = format!("{}\\..\\settings-evil.json", exports.to_string_lossy());
+        assert!(validate_import_path_in(&traversal, &exports).is_err());
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

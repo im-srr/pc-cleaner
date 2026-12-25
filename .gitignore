@@ -42,3 +42,10 @@ yarn-error.log*
 
 # Local issues / screenshots
 /issue/
+
+# Signing keys / updater secrets (never commit private keys)
+*.key
+*.key.pub
+*.pem
+*.minisign
+updater-signing-key*

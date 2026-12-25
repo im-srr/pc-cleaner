@@ -144,3 +144,10 @@ export const setPowerPlan = (plan: 'balanced' | 'high_performance' | 'power_save
 export const revertAllTweaks = () => invoke<void>('revert_all_tweaks');
 
 export const checkUpdates = () => invoke<import('./types').UpdateInfo>('check_updates');
+
+export const probeUpdateAsset = (url: string) =>
+	invoke<number | null>('probe_update_asset', { url });
+
+export const exportSettings = () => invoke<string>('export_settings');
+
+export const importSettings = (path: string) => invoke<AppSettings>('import_settings', { path });

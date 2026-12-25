@@ -60,6 +60,25 @@
 		activePage = page;
 	}
 
+	function isTypingTarget(target: EventTarget | null): boolean {
+		if (!(target instanceof HTMLElement)) return false;
+		const tag = target.tagName;
+		return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+	}
+
+	function onKeydown(e: KeyboardEvent) {
+		if (!ready || !e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+		if (isTypingTarget(e.target)) return;
+		// Leave keyboard focus to open dialogs (Esc is handled by the dialog itself).
+		if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+		const match = /^[1-9]$/.exec(e.key);
+		if (!match) return;
+		const item = NAV[Number(match[1]) - 1];
+		if (!item) return;
+		e.preventDefault();
+		navigate(item.id);
+	}
+
 	async function measureIndicator() {
 		await tick();
 		const el = navEl?.querySelector<HTMLElement>('[data-active="true"]');
@@ -111,6 +130,8 @@
 		};
 	});
 </script>
+
+<svelte:window onkeydown={onKeydown} />
 
 <div class="shell">
 	<aside class="sidebar">
