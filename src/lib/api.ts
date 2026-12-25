@@ -78,6 +78,9 @@ export const getSettings = () => invoke<AppSettings>('get_settings');
 export const setSettings = (settings: AppSettings) =>
 	invoke<AppSettings>('set_settings', { settings });
 
+export const taskbarConfigure = (settings: AppSettings) =>
+	invoke<void>('taskbar_configure', { settings });
+
 export const profileDetect = () => invoke<ProfileInfo>('profile_detect');
 
 export const listActivity = (limit?: number) =>

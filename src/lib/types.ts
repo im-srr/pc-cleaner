@@ -142,6 +142,14 @@ export interface PurgeBinEntry {
 	source: string;
 }
 
+export interface TaskbarMetrics {
+	showNetwork: boolean;
+	showCpu: boolean;
+	showGpu: boolean;
+	showMem: boolean;
+	showDisk: boolean;
+}
+
 export interface AppSettings {
 	schemaVersion: number;
 	theme: 'system' | 'light' | 'dark';
@@ -151,6 +159,10 @@ export interface AppSettings {
 	purgeBinRetentionDays: number;
 	excludedPaths: string[];
 	unusedAppMonths: number;
+	taskbarEnabled: boolean;
+	taskbarIntervalMs: number;
+	taskbarClickThrough: boolean;
+	taskbarMetrics: TaskbarMetrics;
 }
 
 export interface ProfileInfo {
