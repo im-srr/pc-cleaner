@@ -98,6 +98,13 @@ export const openReleases = () => invoke<void>('open_releases');
 
 export const openDataFolder = () => invoke<void>('open_data_folder');
 
+export const listStoreApps = () => invoke<import('./types').StoreApp[]>('list_store_apps');
+
+export const listBloatware = () => invoke<import('./types').BloatwareEntry[]>('list_bloatware');
+
+export const removeBloatware = (packageName: string) =>
+	invoke<string>('remove_bloatware', { packageName });
+
 export const listStartup = () => invoke<import('./types').StartupItem[]>('list_startup');
 
 export const setStartupEnabled = (item: import('./types').StartupItem, enabled: boolean) =>
