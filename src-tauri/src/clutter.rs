@@ -301,6 +301,74 @@ fn find_node_modules(
     }
 }
 
+pub fn scan_empty_folders(progress: &Progress) -> Vec<ClutterItem> {
+    set_exclusions_from_settings();
+    let Some(profile) = user_profile() else {
+        return Vec::new();
+    };
+    let phase = "Scanning for empty folders";
+    progress.phase(phase);
+    let mut out = Vec::new();
+    let mut scanned = 0u64;
+    for entry in WalkDir::new(&profile)
+        .max_depth(5)
+        .follow_links(false)
+        .into_iter()
+        .filter_entry(|e| {
+            let p = e.path();
+            if p == profile {
+                return true;
+            }
+            let name = e.file_name().to_string_lossy();
+            if ["AppData", "Windows", "node_modules", ".git", "$Recycle.Bin", "target", ".cargo", ".rustup"].contains(&name.as_ref()) {
+                return false;
+            }
+            !is_reparse_point(p)
+        })
+    {
+        if progress.is_cancelled() {
+            break;
+        }
+        scanned += 1;
+        if scanned % 800 == 0 {
+            progress.emit(phase, scanned, None, None, None);
+        }
+        let Ok(e) = entry else { continue };
+        if !e.file_type().is_dir() || e.depth() == 0 {
+            continue;
+        }
+        let path = e.path();
+        if is_excluded(path) || is_protected_target(path) {
+            continue;
+        }
+        let name = e.file_name().to_string_lossy().to_string();
+        if name.starts_with('.') || name.starts_with('$') {
+            continue;
+        }
+        let empty = match std::fs::read_dir(path) {
+            Ok(mut rd) => rd.next().is_none(),
+            Err(_) => false,
+        };
+        if !empty {
+            continue;
+        }
+        out.push(ClutterItem {
+            id: path.to_string_lossy().to_string(),
+            name,
+            path: path.to_string_lossy().to_string(),
+            bytes: 0,
+            category: "empty_folder".into(),
+            detail: "Empty folder in your user profile".into(),
+            is_dir: true,
+        });
+        if out.len() >= CAP {
+            break;
+        }
+    }
+    out.sort_by(|a, b| a.path.to_lowercase().cmp(&b.path.to_lowercase()));
+    out
+}
+
 fn allowed_delete_target(item: &ClutterDeleteItem) -> Result<PathBuf, String> {
     let path = PathBuf::from(&item.path);
     if is_excluded(&path) || is_protected_target(&path) {

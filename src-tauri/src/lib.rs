@@ -407,6 +407,7 @@ async fn scan_clutter(
             "large" => clutter::scan_large_files(&progress),
             "dev" => clutter::scan_dev_caches(&progress),
             "installers" => clutter::scan_old_installers(&progress),
+            "empty" => clutter::scan_empty_folders(&progress),
             _ => Vec::new(),
         };
         let cancelled = progress.is_cancelled();
