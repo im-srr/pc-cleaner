@@ -4,6 +4,10 @@ All notable changes to PC Cleaner are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Added (build tooling)
+
+- Added fast iteration scripts: `npm run dev:app` (Tauri dev + HMR), `npm run check:rust`, `npm run test:rust`, `npm run build:fast` (debug build with embedded UI, no installer/LTO), and `npm run build:installer` (release NSIS only). Documented the workflow in the README "Build times & fast iteration" section.
+
 ## [0.2.1] - 2026-12-25
 
 ### Security / antivirus hardening
