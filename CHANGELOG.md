@@ -17,6 +17,8 @@ All notable changes to PC Cleaner are documented here. The format follows [Keep 
 - **Proper Windows binary metadata.** Bundle publisher, copyright, category, short/long description, homepage and license are embedded in the built executables and installer.
 - Native registry backups now use a typed JSON format (`%APPDATA%\PC-Cleaner\Backups\registry\backup-<ts>\backup-N.json` + `manifest.json`) with hex-encoded raw values and type codes; restore validates hive/path roots and recreates keys/values natively. Legacy v0.2.0 `.reg` backups are listed but reported as not restorable in this format.
 - Added tests for registry backup serialization, allowed key roots, version comparison and existing safety logic.
+- **Hardened registry/safety validation:** registry cleanup paths must be component-aligned strictly below a known scan root (a root itself or a sibling like `...\RunSomething` is rejected), value deletion is only allowed on exact Run roots, and admin-required cleanup commands now re-check actual process elevation server-side instead of trusting the frontend `isAdmin` flag.
+- Leftover scanning now reads Program Files locations from the environment instead of hard-coding `C:\`.
 
 ### Changed
 

@@ -59,7 +59,7 @@ Scanning and monitoring design for low-end hardware:
 - **Explicit confirmations**: every cleanup (including Smart Care), registry fix, restore and Purge Bin purge asks for confirmation first. Retention pruning is manual ("Remove expired").
 - **Admin on demand**: the app runs as a standard user. Actions under HKLM / system locations return a typed admin error, and the UI offers a "Restart as administrator" relaunch.
 - **Excluded folders** are skipped in cleanup, leftover scans and clean operations.
-- **Offline by default**: no accounts, no telemetry, no cloud, no background requests. Only the manual update check and the "Releases" button make network requests, when you click them.
+- **Offline by default**: no accounts, no telemetry, no cloud, no background requests from the app's own code. Only the manual update check and the "Releases" button make network requests, when you click them. WebView2 (Microsoft's signed runtime) is launched with background networking disabled, though the runtime itself may still maintain its own connections; PC Cleaner's own process opens no sockets at launch.
 
 ## Antivirus & code signing
 
@@ -168,6 +168,8 @@ Arguments use camelCase on the JS side (mapped to snake_case Rust parameters): `
 - **v0.6.0**: signed auto-update, polish, accessibility audit.
 
 See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the engineering details.
+
+Security design and private vulnerability reporting are documented in [`SECURITY.md`](./SECURITY.md).
 
 ## Contributing
 
