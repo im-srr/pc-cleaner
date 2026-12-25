@@ -157,8 +157,23 @@
 						</div>
 					</div>
 					<div class="actions">
-						<Button variant="ghost" size="sm" icon="external" title="Open file location" onclick={() => openLocation(item)} />
-						<Button variant="ghost" size="sm" icon="trash" title="Remove startup entry" disabled={busyId === item.id} onclick={() => (removeTarget = item)} />
+						<Button
+							variant="ghost"
+							size="sm"
+							icon="external"
+							title="Open file location"
+							ariaLabel={`Open file location for ${item.name}`}
+							onclick={() => openLocation(item)}
+						/>
+						<Button
+							variant="ghost"
+							size="sm"
+							icon="trash"
+							title="Remove startup entry"
+							ariaLabel={`Remove ${item.name} from startup`}
+							disabled={busyId === item.id}
+							onclick={() => (removeTarget = item)}
+						/>
 						<Toggle
 							checked={item.enabled}
 							label={`${item.enabled ? 'Disable' : 'Enable'} ${item.name}`}

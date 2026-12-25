@@ -102,6 +102,21 @@ class SettingsStore {
 			console.error('Failed to save settings', e);
 		}
 	}
+
+	/** Replaces local state with settings returned by the backend (e.g. after an import). */
+	async adopt(next: AppSettings) {
+		this.value = {
+			...DEFAULTS,
+			...next,
+			taskbarMetrics: { ...DEFAULTS.taskbarMetrics, ...next.taskbarMetrics },
+		};
+		try {
+			this.profile = await profileDetect();
+		} catch (e) {
+			console.error('Failed to refresh machine profile', e);
+		}
+		this.apply();
+	}
 }
 
 export const settings = new SettingsStore();

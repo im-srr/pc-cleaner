@@ -324,6 +324,33 @@ fn taskbar_configure(settings: AppSettings, state: State<'_, AppState>) -> Resul
     Ok(())
 }
 
+/// Writes the validated settings to a timestamped JSON file under
+/// `%APPDATA%\PC-Cleaner\exports` and returns its path.
+#[tauri::command]
+fn export_settings() -> Result<String, String> {
+    settings::export_settings()
+}
+
+/// Imports a settings JSON file that lives inside the app's exports folder.
+/// The path is validated server-side before parsing and sanitizing.
+#[tauri::command]
+fn import_settings(path: String, state: State<'_, AppState>) -> Result<AppSettings, String> {
+    let saved = settings::import_settings(&path)?;
+    state.monitor.set_interval_ms(saved.monitor_interval_ms);
+    state.taskbar.configure(&saved);
+    activity::append(
+        "settings",
+        "Imported settings",
+        &format!("Restored settings from {}", path.trim()),
+        0,
+        0,
+        None,
+        Vec::new(),
+    );
+    activity::trim_if_needed();
+    Ok(saved)
+}
+
 #[tauri::command]
 fn profile_detect() -> ProfileInfo {
     profile::current_profile()
@@ -352,6 +379,13 @@ fn admin_status() -> bool {
 #[tauri::command]
 async fn check_updates() -> Result<updates::UpdateInfo, String> {
     updates::check_async().await
+}
+
+#[tauri::command]
+async fn probe_update_asset(url: String) -> Result<Option<u64>, String> {
+    tauri::async_runtime::spawn_blocking(move || updates::probe_asset_size(&url))
+        .await
+        .map_err(|e| format!("Update size check failed: {e}"))?
 }
 
 #[tauri::command]
@@ -584,6 +618,8 @@ fn restore_registry_backup(id: String) -> Result<(), String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .manage(AppState::new())
         .invoke_handler(tauri::generate_handler![
             scan_cleanup,
@@ -605,6 +641,8 @@ pub fn run() {
             get_settings,
             set_settings,
             taskbar_configure,
+            export_settings,
+            import_settings,
             profile_detect,
             list_activity,
             clear_activity,
@@ -613,6 +651,7 @@ pub fn run() {
             restore_registry_backup,
             admin_status,
             check_updates,
+            probe_update_asset,
             open_releases,
             open_data_folder,
             list_startup,

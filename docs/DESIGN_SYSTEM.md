@@ -59,7 +59,7 @@ Dark: glow `#153c78 / #1e63c4`, from/to `#08152b → #0a1c38`. Light: glow `#d6e
 - Accent ≤ 10% of visible surface: primary buttons, active nav, selection, focus.
 - Semantic colors only for state (badges, warnings, danger actions, progress tones).
 - Body text contrast ≥ 4.5:1; large text and controls ≥ 3:1, checked on both themes.
-- Data-viz palette (future charts): azure `#5aa7ff`, aqua `#3fd4c4`, lime `#9adb5b`, amber `#f0b443`, coral `#f0655d`, slate `#8fa3c4`.
+- **Data-viz palette:** azure `#5aa7ff`, aqua `#3fd4c4`, lime `#9adb5b`, amber `#f0b443`, coral `#f0655d`, slate `#8fa3c4`. Used by the inline SVG `Sparkline` (no chart library): thin 2 px polyline + 12% opacity area, `aria-hidden="true"` because the numeric values are always shown as text beside it.
 
 ## Typography
 
@@ -68,7 +68,7 @@ Dark: glow `#153c78 / #1e63c4`, from/to `#08152b → #0a1c38`. Light: glow `#d6e
 - **Scale:** caption 11/16 · small 12/18 · body-sm 13/20 · body 14/22 · lead 16/26 · h3 18/26 · h2 22/30 · h1 28/36 · display 40/46. Weights 400 / 500 / 600; display tracking −0.02em.
 - **Numerals:** `font-variant-numeric: tabular-nums` on every metric, size and percentage (`.tabular`).
 - **Copy:** sentence case labels and verbs ("Clean 12 items · 1.2 GB", "Run as administrator"); empty states explain what belongs there and offer the next action; errors state what failed and how to recover.
-- **Taskbar overlay (planned):** native `Segoe UI Variable` 11 px semibold for Windows taskbar integration, not Geist.
+- **Taskbar overlay (v0.6.0):** native `Segoe UI Variable` 11 px semibold for Windows taskbar integration, not Geist. It is drawn by the Rust process into a layered DIB via GDI — no WebView, so design tokens do not apply there; text colors follow the taskbar light/dark contrast and metrics repaint only when values change.
 
 Licenses: `docs/licenses/geist-OFL.txt`.
 
@@ -109,7 +109,8 @@ Implemented interactions (verify in components):
 8. **Page transitions** — keyed pages enter with 320 ms fade + 4 px rise (`pageIn`).
 9. **Hover details** — hero action rows lighten; nav icons take accent color on active.
 10. **Live telemetry** — updates crisply, no tweening, to protect low-end CPUs.
-11. **Taskbar monitor (v0.5)** — no animation; repaint only when text changes.
+11. **Taskbar monitor (v0.6.0)** — no animation; repaint only when text changes.
+12. **Update dialog (v0.6.0)** — uses the standard Dialog choreography; facts list (version/size/published) and scrollable release notes sit above a determinate `ProgressBar` driven by updater download events. Confirm becomes a guarded action while downloading, and Esc/Later does nothing mid-install.
 
 ### Reduced motion & performance profile
 
@@ -128,7 +129,7 @@ Implemented interactions (verify in components):
 
 ## Component kit (`src/lib/ui/`)
 
-`Icon` · `Button` (primary/secondary/ghost/soft/hero/danger; sm/md; icon, trailingIcon, loading, disabled) · `Badge` (safe/caution/danger/admin/neutral/info) · `Card` (md/none padding) · `PageHeader` · `StatTile` (label/value/sub/icon/tone) · `ProgressRing` · `ProgressBar` (determinate/indeterminate) · `Checkbox` (checked/indeterminate/disabled, pop animation) · `Toggle` (spring switch) · `SegmentedControl` (sliding thumb, generics) · `SearchInput` (clear button) · `EmptyState` (icon/title/description/action) · `Dialog` (scrim, focus on open, Esc, panel animation, danger variant) · `ToastStack` (success/error/info/warning, optional action, timer line) · `JobProgress` (phase + pulse + bytes + cancel + bar) · `Icon` (inline SVG sprite map, 1.75 px stroke).
+`Icon` · `Button` (primary/secondary/ghost/soft/hero/danger; sm/md; icon, trailingIcon, loading, disabled, ariaLabel) · `Badge` (safe/caution/danger/admin/neutral/info) · `Card` (md/none padding) · `PageHeader` · `StatTile` (label/value/sub/icon/tone) · `ProgressRing` · `ProgressBar` (determinate/indeterminate, progressbar ARIA) · `Sparkline` (inline SVG, no library) · `Checkbox` (checked/indeterminate/disabled, pop animation) · `Toggle` (spring switch) · `SegmentedControl` (sliding thumb, generics) · `SearchInput` (clear button) · `EmptyState` (icon/title/description/action) · `Dialog` (scrim, focus on open, Esc, panel animation, danger variant, optional children) · `ToastStack` (success/error/info/warning, optional action, timer line) · `JobProgress` (phase + pulse + bytes + cancel + bar) · `Icon` (inline SVG sprite map, 1.75 px stroke).
 
 States to design for every component: idle, hover, active, focus-visible, loading, empty, error, disabled, overflow. Checkboxes and toggles expose ARIA (`role="switch"`, `aria-checked`, labels); dialogs use `role="dialog" aria-modal="true"`.
 
@@ -139,6 +140,7 @@ States to design for every component: idle, hover, active, focus-visible, loadin
 - Dialogs focus the panel on open, close on Esc, scrim is a real button for keyboard dismissal.
 - Contrast targets: 4.5:1 body, 3:1 large text/controls; state always has icon/text + color.
 - Hit targets: 30–36 px controls (36 px primary), 44 px comfortable buttons planned for future touch layouts.
+- **Keyboard shortcuts (v0.6.0):** Ctrl+1 … Ctrl+9 activate sidebar pages in nav order; suppressed while typing in inputs/textarea/select/contenteditable and while a modal dialog is open. Icon-only actions (e.g. Startup open/remove, exclusion remove) carry `aria-label`s.
 - Survives 200% zoom and the 940 px minimum window width; sidebar icon-rail layout below 1000 px.
 
 ## Do / Don't
