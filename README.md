@@ -85,15 +85,32 @@ No developer can *guarantee* zero detections by every antivirus without a truste
 
 ```bash
 npm install
-npm run dev          # Vite dev server only
-npm run tauri dev    # Desktop app with hot reload
-npm run check        # svelte-check (0 errors/warnings)
-npm run build        # Production frontend build
-npm run tauri build  # Installers -> src-tauri/target/release/bundle/
-cargo test           # Rust tests (run from src-tauri/)
+npm run dev            # Vite dev server only
+npm run dev:app        # Desktop app with hot reload (tauri dev)
+npm run check          # svelte-check (0 errors/warnings)
+npm run build          # Production frontend build
+npm run check:rust     # Fast Rust compile check
+npm run test:rust      # Rust unit tests
+npm run build:fast     # Debug build with embedded UI, no installer (~fast iteration)
+npm run build:installer # Release NSIS setup only (skips MSI)
+npm run tauri build    # Full release: NSIS + MSI -> src-tauri/target/release/bundle/
 ```
 
 > Always build releases with `npm run tauri build`, not `cargo build` directly — the Tauri CLI embeds frontend assets and produces the NSIS/MSI installers. A raw cargo release build points the window at the dev server.
+
+### Build times & fast iteration
+
+The full release build runs Rust **fat LTO** (`lto = true`, `codegen-units = 1`), which is what keeps the installer small for low-end PCs but takes several minutes on older CPUs. Use the right loop for each change:
+
+| Change | Command | Why |
+|---|---|---|
+| Svelte/CSS only | `npm run dev:app` (or `npm run check`) | HMR; Rust is not recompiled |
+| Rust logic | `npm run check:rust` then `npm run dev:app` | Incremental debug compile, no LTO |
+| Test embedded UI locally | `npm run build:fast` → `src-tauri/target/debug/pc-cleaner.exe` (keep `WebView2Loader.dll` beside it) | Debug profile, embedded assets, no installer/LTO |
+| Need a local setup exe | `npm run build:installer` | NSIS only, skips MSI bundling |
+| Public release | `git tag vX.Y.Z && git push origin vX.Y.Z` | GitHub Actions builds on a fast MSVC runner with Rust cache; fat LTO runs there instead of your machine |
+
+Keep `src-tauri/target`, `node_modules` and the npm/cargo caches — cleaning them forces a full rebuild. Full LTO is kept only for shipped builds; don't switch back and forth between LTO settings in the same target directory (Cargo invalidates the cache).
 
 ## Project structure
 
