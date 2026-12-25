@@ -2,6 +2,7 @@ use tauri::{AppHandle, Manager, State};
 
 mod activity;
 mod admin;
+mod apps;
 mod cleanup;
 mod core;
 mod jobs;
@@ -209,6 +210,7 @@ async fn clean_registry(
 
 #[tauri::command]
 async fn list_installed_apps() -> Result<Vec<InstalledApp>, String> {
+    // Keep the existing command signature; fields now include hive/keyPath/requiresAdmin.
     tauri::async_runtime::spawn_blocking(leftovers::list_installed_apps)
         .await
         .map_err(|e| format!("Could not list installed apps: {e}"))
@@ -349,6 +351,47 @@ fn open_data_folder() -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn uninstall_app(hive: String, key_path: String) -> Result<String, String> {
+    let name = tauri::async_runtime::spawn_blocking(move || apps::uninstall(&hive, &key_path))
+        .await
+        .map_err(|e| format!("Uninstall failed: {e}"))??;
+    activity::append(
+        "uninstall",
+        &format!("Uninstalled {name}"),
+        "Launched the application's own uninstaller",
+        0,
+        0,
+        None,
+        Vec::new(),
+    );
+    activity::trim_if_needed();
+    Ok(name)
+}
+
+#[tauri::command]
+async fn scan_leftovers_for_app(
+    request: apps::LeftoverScanRequest,
+    app: AppHandle,
+    state: State<'_, AppState>,
+    job_id: String,
+) -> Result<JobResult<Vec<LeftoverItem>>, String> {
+    let cancel = state.jobs.register(&job_id);
+    let progress = Progress::new(app, job_id.clone(), cancel);
+    let outcome = tauri::async_runtime::spawn_blocking(move || {
+        let data = apps::scan_leftovers_for(request, &progress);
+        let cancelled = progress.is_cancelled();
+        (data, cancelled)
+    })
+    .await
+    .map_err(|e| format!("Scan failed: {e}"))?;
+    state.jobs.finish(&job_id);
+    Ok(JobResult {
+        data: outcome.0,
+        cancelled: outcome.1,
+    })
+}
+
+#[tauri::command]
 fn list_startup() -> Vec<startup::StartupItem> {
     startup::list()
 }
@@ -430,6 +473,8 @@ pub fn run() {
             set_startup_enabled,
             remove_startup,
             open_startup_location,
+            uninstall_app,
+            scan_leftovers_for_app,
         ])
         .setup(|app| {
             if cfg!(debug_assertions) {

@@ -4,6 +4,12 @@ All notable changes to PC Cleaner are documented here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Added (towards v0.6.0, in progress)
+
+- **Startup Manager** (new Startup page): enumerates Run/RunOnce (HKLM/HKCU/WOW6432) and Startup folders with `StartupApproved` state, validated server-side toggles, native registry backup before removal, folder shortcuts moved to the Purge Bin, open-location via validated paths, admin-gated HKLM actions.
+- **Deep uninstaller + targeted leftover scan**: installed apps now include hive/key path/admin flag; Uninstall resolves the registry entry server-side, launches the app's own uninstaller visibly (no hidden window/shell), waits for exit, then runs a targeted leftover scan with `High` / `Medium` / `Low` confidence and remaining-installed-app exclusion. Leftover list shows confidence badges.
+- 4 new Rust tests (uninstall key validation, command parsing, startup validation).
+
 ### Added (build tooling)
 
 - Added fast iteration scripts: `npm run dev:app` (Tauri dev + HMR), `npm run check:rust`, `npm run test:rust`, `npm run build:fast` (debug build with embedded UI, no installer/LTO), and `npm run build:installer` (release NSIS only). Documented the workflow in the README "Build times & fast iteration" section.

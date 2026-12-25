@@ -125,6 +125,10 @@ pub struct CleanReport {
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct InstalledApp {
+    pub id: String,
+    pub hive: String,
+    pub key_path: String,
+    pub requires_admin: bool,
     pub name: String,
     pub version: String,
     pub publisher: String,
@@ -143,6 +147,7 @@ pub struct LeftoverItem {
     pub bytes: u64,
     pub file_count: u64,
     pub reason: String,
+    pub confidence: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]

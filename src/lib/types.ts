@@ -101,6 +101,7 @@ export interface LeftoverItem {
 	bytes: number;
 	fileCount: number;
 	reason: string;
+	confidence: string;
 }
 
 export interface RegistryIssue {
@@ -115,6 +116,10 @@ export interface RegistryIssue {
 }
 
 export interface InstalledApp {
+	id: string;
+	hive: string;
+	keyPath: string;
+	requiresAdmin: boolean;
 	name: string;
 	version: string;
 	publisher: string;
