@@ -90,4 +90,15 @@ export const openReleases = () => invoke<void>('open_releases');
 
 export const openDataFolder = () => invoke<void>('open_data_folder');
 
+export const listStartup = () => invoke<import('./types').StartupItem[]>('list_startup');
+
+export const setStartupEnabled = (item: import('./types').StartupItem, enabled: boolean) =>
+	invoke<void>('set_startup_enabled', { item, enabled });
+
+export const removeStartup = (item: import('./types').StartupItem) =>
+	invoke<void>('remove_startup', { item });
+
+export const openStartupLocation = (item: import('./types').StartupItem) =>
+	invoke<void>('open_startup_location', { item });
+
 export const checkUpdates = () => invoke<import('./types').UpdateInfo>('check_updates');

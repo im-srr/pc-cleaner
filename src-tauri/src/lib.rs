@@ -10,6 +10,7 @@ mod models;
 mod profile;
 mod registry;
 mod settings;
+mod startup;
 mod system;
 mod updates;
 
@@ -348,6 +349,30 @@ fn open_data_folder() -> Result<(), String> {
 }
 
 #[tauri::command]
+fn list_startup() -> Vec<startup::StartupItem> {
+    startup::list()
+}
+
+#[tauri::command]
+async fn set_startup_enabled(item: startup::StartupItem, enabled: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || startup::set_enabled(&item, enabled))
+        .await
+        .map_err(|e| format!("Could not update startup item: {e}"))?
+}
+
+#[tauri::command]
+async fn remove_startup(item: startup::StartupItem) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || startup::remove(&item))
+        .await
+        .map_err(|e| format!("Could not remove startup item: {e}"))?
+}
+
+#[tauri::command]
+fn open_startup_location(item: startup::StartupItem) -> Result<(), String> {
+    startup::open_location(&item)
+}
+
+#[tauri::command]
 fn list_registry_backups() -> Vec<RegistryBackupInfo> {
     list_backups()
 }
@@ -401,6 +426,10 @@ pub fn run() {
             check_updates,
             open_releases,
             open_data_folder,
+            list_startup,
+            set_startup_enabled,
+            remove_startup,
+            open_startup_location,
         ])
         .setup(|app| {
             if cfg!(debug_assertions) {

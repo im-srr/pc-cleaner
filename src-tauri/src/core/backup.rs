@@ -11,7 +11,7 @@ use crate::core::paths::app_data_dir;
 const BACKUP_FORMAT: &str = "pc-cleaner-registry-backup-v1";
 
 // Only keys under the Registry Cleaner's known scan roots may be exported/restored.
-const ALLOWED_ROOTS: [(&str, &str); 8] = [
+const ALLOWED_ROOTS: [(&str, &str); 12] = [
     ("HKLM", "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall"),
     (
         "HKLM",
@@ -31,6 +31,16 @@ const ALLOWED_ROOTS: [(&str, &str); 8] = [
     (
         "HKCU",
         "Software\\Microsoft\\Windows\\CurrentVersion\\App Paths",
+    ),
+    ("HKCU", "Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce"),
+    ("HKLM", "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\RunOnce"),
+    (
+        "HKLM",
+        "SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\RunOnce",
+    ),
+    (
+        "HKLM",
+        "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved",
     ),
 ];
 

@@ -185,10 +185,31 @@ export interface UpdateInfo {
 	releaseUrl: string;
 }
 
+export interface StartupItem {
+	id: string;
+	name: string;
+	command: string;
+	source: string;
+	exePath: string;
+	exeExists: boolean;
+	fileSize: number;
+	enabled: boolean;
+	requiresAdmin: boolean;
+	kind: 'registry' | 'folder';
+	registryHive: string | null;
+	registryKey: string | null;
+	approvedHive: string;
+	approvedKey: string;
+	valueName: string | null;
+	path: string | null;
+	folderPath: string;
+}
+
 export type PageId =
 	| 'smartcare'
 	| 'cleanup'
 	| 'applications'
+	| 'startup'
 	| 'performance'
 	| 'registry'
 	| 'purgebin'

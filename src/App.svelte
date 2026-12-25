@@ -12,6 +12,7 @@
 	import SmartCare from './lib/pages/SmartCare.svelte';
 	import Cleanup from './lib/pages/Cleanup.svelte';
 	import Applications from './lib/pages/Applications.svelte';
+	import Startup from './lib/pages/Startup.svelte';
 	import Performance from './lib/pages/Performance.svelte';
 	import Registry from './lib/pages/Registry.svelte';
 	import PurgeBin from './lib/pages/PurgeBin.svelte';
@@ -29,6 +30,7 @@
 		{ id: 'smartcare', label: 'Smart Care', icon: 'smartcare', group: 'primary' },
 		{ id: 'cleanup', label: 'Cleanup', icon: 'cleanup', group: 'primary' },
 		{ id: 'applications', label: 'Applications', icon: 'apps', group: 'primary' },
+		{ id: 'startup', label: 'Startup', icon: 'power', group: 'primary' },
 		{ id: 'performance', label: 'Performance', icon: 'performance', group: 'primary' },
 		{ id: 'registry', label: 'Registry', icon: 'registry', group: 'primary' },
 		{ id: 'purgebin', label: 'Purge Bin', icon: 'purgebin', group: 'utility' },
@@ -161,6 +163,8 @@
 							<Cleanup {navigate} />
 						{:else if activePage === 'applications'}
 							<Applications {navigate} />
+						{:else if activePage === 'startup'}
+							<Startup {navigate} />
 						{:else if activePage === 'performance'}
 							<Performance />
 						{:else if activePage === 'registry'}
