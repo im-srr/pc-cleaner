@@ -437,6 +437,35 @@ async fn delete_clutter(
 }
 
 #[tauri::command]
+async fn scan_duplicates(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    job_id: String,
+) -> Result<JobResult<Vec<clutter::DuplicateGroup>>, String> {
+    let cancel = state.jobs.register(&job_id);
+    let progress = Progress::new(app, job_id.clone(), cancel);
+    let outcome = tauri::async_runtime::spawn_blocking(move || {
+        let data = clutter::scan_duplicates(&progress);
+        let cancelled = progress.is_cancelled();
+        (data, cancelled)
+    })
+    .await
+    .map_err(|e| format!("Scan failed: {e}"))?;
+    state.jobs.finish(&job_id);
+    Ok(JobResult {
+        data: outcome.0,
+        cancelled: outcome.1,
+    })
+}
+
+#[tauri::command]
+async fn analyze_folder(path: Option<String>) -> Result<clutter::FolderAnalysis, String> {
+    tauri::async_runtime::spawn_blocking(move || clutter::analyze_folder(path))
+        .await
+        .map_err(|e| format!("Analysis failed: {e}"))?
+}
+
+#[tauri::command]
 async fn list_store_apps() -> Result<Vec<store_apps::StoreApp>, String> {
     tauri::async_runtime::spawn_blocking(store_apps::list_store_apps)
         .await
@@ -557,6 +586,8 @@ pub fn run() {
             remove_bloatware,
             scan_clutter,
             delete_clutter,
+            scan_duplicates,
+            analyze_folder,
         ])
         .setup(|app| {
             if cfg!(debug_assertions) {

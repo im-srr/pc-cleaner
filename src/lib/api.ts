@@ -122,4 +122,10 @@ export const scanClutter = (kind: 'large' | 'dev' | 'installers' | 'empty', jobI
 export const deleteClutter = (items: import('./types').ClutterDeleteItem[], jobId: string) =>
 	invoke<import('./types').CleanReport>('delete_clutter', { items, jobId });
 
+export const scanDuplicates = (jobId: string) =>
+	invoke<JobResult<import('./types').DuplicateGroup[]>>('scan_duplicates', { jobId });
+
+export const analyzeFolder = (path?: string | null) =>
+	invoke<import('./types').FolderAnalysis>('analyze_folder', { path: path ?? null });
+
 export const checkUpdates = () => invoke<import('./types').UpdateInfo>('check_updates');

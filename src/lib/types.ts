@@ -247,6 +247,37 @@ export interface ClutterDeleteItem {
 	category: string;
 }
 
+export interface DuplicateFile {
+	name: string;
+	path: string;
+	bytes: number;
+	modified: number;
+}
+
+export interface DuplicateGroup {
+	id: string;
+	size: number;
+	totalBytes: number;
+	reclaimableBytes: number;
+	files: DuplicateFile[];
+}
+
+export interface FolderChild {
+	name: string;
+	path: string;
+	bytes: number;
+	isDir: boolean;
+	fileCount: number;
+}
+
+export interface FolderAnalysis {
+	path: string;
+	name: string;
+	totalBytes: number;
+	fileCount: number;
+	children: FolderChild[];
+}
+
 export type PageId =
 	| 'smartcare'
 	| 'cleanup'
