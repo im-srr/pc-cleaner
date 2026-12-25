@@ -15,6 +15,7 @@
 	import Clutter from './lib/pages/Clutter.svelte';
 	import Startup from './lib/pages/Startup.svelte';
 	import Performance from './lib/pages/Performance.svelte';
+	import Tweaks from './lib/pages/Tweaks.svelte';
 	import Registry from './lib/pages/Registry.svelte';
 	import PurgeBin from './lib/pages/PurgeBin.svelte';
 	import Activity from './lib/pages/Activity.svelte';
@@ -34,6 +35,7 @@
 		{ id: 'clutter', label: 'Clutter', icon: 'folder', group: 'primary' },
 		{ id: 'startup', label: 'Startup', icon: 'power', group: 'primary' },
 		{ id: 'performance', label: 'Performance', icon: 'performance', group: 'primary' },
+		{ id: 'tweaks', label: 'Tweaks', icon: 'zap', group: 'primary' },
 		{ id: 'registry', label: 'Registry', icon: 'registry', group: 'primary' },
 		{ id: 'purgebin', label: 'Purge Bin', icon: 'purgebin', group: 'utility' },
 		{ id: 'activity', label: 'Activity', icon: 'activity', group: 'utility' },
@@ -171,6 +173,8 @@
 							<Startup {navigate} />
 						{:else if activePage === 'performance'}
 							<Performance />
+						{:else if activePage === 'tweaks'}
+							<Tweaks />
 						{:else if activePage === 'registry'}
 							<Registry {navigate} />
 						{:else if activePage === 'purgebin'}

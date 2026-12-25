@@ -247,6 +247,20 @@ export interface ClutterDeleteItem {
 	category: string;
 }
 
+export type TweakRisk = 'safe' | 'caution' | 'admin';
+
+export interface TweakItem {
+	id: string;
+	title: string;
+	description: string;
+	category: string;
+	risk: TweakRisk;
+	requiresAdmin: boolean;
+	applied: boolean;
+	currentValue: string;
+	detail: string;
+}
+
 export type PageId =
 	| 'smartcare'
 	| 'cleanup'
@@ -254,6 +268,7 @@ export type PageId =
 	| 'clutter'
 	| 'startup'
 	| 'performance'
+	| 'tweaks'
 	| 'registry'
 	| 'purgebin'
 	| 'activity'
