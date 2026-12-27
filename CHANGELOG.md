@@ -2,7 +2,7 @@
 
 All notable changes to PC Cleaner are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.6.2] - 2026-12-27
 
 ### Fixed
 
@@ -28,10 +28,10 @@ All notable changes to PC Cleaner are documented here. The format follows [Keep 
 - **Deep uninstaller + targeted leftover scan:** installed apps now include hive/key path and an admin flag; Uninstall resolves the registry entry server-side, launches the app's own uninstaller visibly (no hidden window/shell), waits for exit, then runs a targeted leftover scan with `High` / `Medium` / `Low` confidence and remaining-installed-app exclusion. The leftover list shows confidence badges.
 - **Startup Manager** (new Startup page): enumerates Run/RunOnce (HKLM/HKCU/WOW6432) and Startup folders with `StartupApproved` state, validated server-side toggles, native registry backup before removal, folder shortcuts moved to the Purge Bin, open-location via validated paths, and admin-gated HKLM actions.
 - **Native Store/Appx + bloatware removal (no PowerShell):** `store_apps.rs` uses Windows Runtime `PackageManager::FindPackages` / `RemovePackageAsync` with COM initialized on worker threads. Store packages are listed in a "Store & bloatware" tab; a curated allowlist of 16 optional inbox apps (never Start/Search/Photos/Store/Defender/runtime packages) can be removed per-user with install state and descriptions. Removal is validated server-side against the allowlist.
-- **Unused-app heuristic:** installed apps display registry `InstallDate`, install age in months, and an "Old install" badge when older than the configurable threshold (Settings → unused-app months, default 6). Clearly labelled as an install-age estimate and never auto-uninstalled.
+- **Unused-app heuristic:** installed apps display registry `InstallDate`, install age in months, and an "Old install" badge when older than the configurable threshold (Settings â†’ unused-app months, default 6). Clearly labelled as an install-age estimate and never auto-uninstalled.
 
 #### Clutter
-- **New Clutter page + `clutter.rs`** with cancellable scans for **large files** (≥50 MB in the user profile, depth-limited, skips AppData/system/reparse points), **developer caches** (npm, Yarn, pnpm, pip, VS Code CachedData, Cargo registry, Gradle, NuGet) plus bounded **`node_modules`** discovery under common project folders, **old installers** in Downloads, and **empty folders** (depth 5, skips AppData/system/hidden/build dirs).
+- **New Clutter page + `clutter.rs`** with cancellable scans for **large files** (â‰¥50 MB in the user profile, depth-limited, skips AppData/system/reparse points), **developer caches** (npm, Yarn, pnpm, pip, VS Code CachedData, Cargo registry, Gradle, NuGet) plus bounded **`node_modules`** discovery under common project folders, **old installers** in Downloads, and **empty folders** (depth 5, skips AppData/system/hidden/build dirs).
 - **Duplicate finder:** groups identical files by size, first 64 KB and full hash; pre-selects every copy except the oldest keeper per group; deletions move to the Purge Bin after confirmation.
 - **Space Lens:** folder size analyzer with breadcrumb navigation, per-child size bars and bounded recursive measurement without following links.
 - All clutter deletion is validated against category roots, exclusions and reparse points and moves items to the Purge Bin; no child processes.
@@ -44,7 +44,7 @@ All notable changes to PC Cleaner are documented here. The format follows [Keep 
 
 #### Performance
 - **Sparklines** on the Performance page for CPU, memory and network history.
-- **Native taskbar resource monitor:** optional Win32 layered overlay docked beside the system tray (or floating above the taskbar when the tray area cannot be resolved), drawn by a dedicated Rust worker with GDI (`UpdateLayeredWindow`) — no second WebView and no helper process. Shows network rate, CPU, GPU, memory and disk with 1 s / 2 s / 5 s refresh, click-through by default, per-metric toggles and `--` for missing sensors. GPU/disk counters use native PDH.
+- **Native taskbar resource monitor:** optional Win32 layered overlay docked beside the system tray (or floating above the taskbar when the tray area cannot be resolved), drawn by a dedicated Rust worker with GDI (`UpdateLayeredWindow`) â€” no second WebView and no helper process. Shows network rate, CPU, GPU, memory and disk with 1 s / 2 s / 5 s refresh, click-through by default, per-metric toggles and `--` for missing sensors. GPU/disk counters use native PDH.
 
 #### Tweaks
 - **Curated Tweaks workspace** (new Tweaks page + `tweaks.rs`) with 10 reversible tweaks: Power plan (Balanced / High performance / Power saver), Best performance visual effects, Show file extensions, Turn off advertising ID, Disable tailored experiences, Turn off suggested content, Disable Windows feedback requests, Minimize diagnostic data (policy), Disable telemetry service (DiagTrack), and Disable SysMain (Superfetch).
@@ -54,11 +54,11 @@ All notable changes to PC Cleaner are documented here. The format follows [Keep 
 - Added Tauri updater + process plugins (`tauri-plugin-updater`, `tauri-plugin-process`, `@tauri-apps/plugin-updater`, `@tauri-apps/plugin-process`) and capability permissions `updater:default` / `process:default`.
 - `bundle.createUpdaterArtifacts: true` with minisign keypair; public key and `plugins.updater` endpoint (`https://github.com/im-srr/pc-cleaner/releases/latest/download/latest.json`) live in `tauri.conf.json`. Private key is never committed.
 - `.github/workflows/release.yml` passes `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` secrets to tauri-action, generates/upload `latest.json` (preferring NSIS), and keeps draft-release behavior.
-- Settings → Updates now uses the signed updater on manual click: shows an Update dialog with version, release notes, size and download progress, then installs and relaunches; "Later" dismisses. Handles "up to date" and errors gracefully, falling back to the existing native WinHTTP check and Releases link. Nothing runs at startup.
+- Settings â†’ Updates now uses the signed updater on manual click: shows an Update dialog with version, release notes, size and download progress, then installs and relaunches; "Later" dismisses. Handles "up to date" and errors gracefully, falling back to the existing native WinHTTP check and Releases link. Nothing runs at startup.
 
 #### Settings, shortcuts & polish
 - **Settings export/import:** `export_settings` writes validated settings JSON to `%APPDATA%\PC-Cleaner\exports\settings-YYYYMMDD-HHMMSS.json`; `import_settings(path)` validates the path stays inside that exports directory, parses and sanitizes the file, saves it and updates the monitor/taskbar. Settings UI adds Export settings and Import settings controls with confirmation and toasts.
-- **Keyboard shortcuts:** `Ctrl+1` … `Ctrl+9` switch sidebar pages in nav order; ignored while typing in inputs/textareas or while a dialog is open.
+- **Keyboard shortcuts:** `Ctrl+1` â€¦ `Ctrl+9` switch sidebar pages in nav order; ignored while typing in inputs/textareas or while a dialog is open.
 - Accessibility polish: aria labels on icon-only Startup actions and labeled update progress.
 
 #### Build tooling
@@ -78,7 +78,7 @@ All notable changes to PC Cleaner are documented here. The format follows [Keep 
 - **Removed every hidden child-process call from the runtime.** `curl.exe` (update check), `cmd /C start` (opening links/folders) and `reg.exe export/import` (registry backup/restore) are gone. Update checks now use Windows' native WinHTTP API; links and folders open through `ShellExecuteEx`; registry backup/restore is implemented in pure Rust through winreg and Win32 registry APIs.
 - **Removed startup network activity.** The app no longer contacts GitHub at launch. "Check for updates" in Settings is manual-only; the automatic-check setting and startup toast were removed.
 - **Removed startup file deletion.** Purge Bin retention no longer prunes at app start. Expired items are deleted only by an explicit "Remove expired" action on the Purge Bin page (with confirmation).
-- **Lightweight launch monitoring.** The persistent sampler splits into a light mode (Smart Care: CPU, memory, disks only — no process handles, network refresh or DXGI enumeration) and a full mode (Performance: process list, network, GPU). Launching the app and viewing Smart Care no longer enumerates all processes or loads GPU adapters.
+- **Lightweight launch monitoring.** The persistent sampler splits into a light mode (Smart Care: CPU, memory, disks only â€” no process handles, network refresh or DXGI enumeration) and a full mode (Performance: process list, network, GPU). Launching the app and viewing Smart Care no longer enumerates all processes or loads GPU adapters.
 - **Explicit confirmation for Smart Care cleanup.** "Clean safe junk" now opens a confirmation dialog before moving anything; every file-moving, registry-deleting and purge action is confirmed.
 - **Proper Windows binary metadata.** Bundle publisher, copyright, category, short/long description, homepage and license are embedded in the built executables and installer.
 - Native registry backups now use a typed JSON format (`%APPDATA%\PC-Cleaner\Backups\registry\backup-<ts>\backup-N.json` + `manifest.json`) with hex-encoded raw values and type codes; restore validates hive/path roots and recreates keys/values natively. Legacy v0.2.0 `.reg` backups are listed but reported as not restorable in this format.
@@ -88,7 +88,7 @@ All notable changes to PC Cleaner are documented here. The format follows [Keep 
 
 ### Changed
 
-- Settings → About update row now explains that no background network checks run and the manual check uses Windows' built-in HTTP client.
+- Settings â†’ About update row now explains that no background network checks run and the manual check uses Windows' built-in HTTP client.
 - Purge Bin page gained a manual "Remove expired" button.
 
 ### Known limitations
@@ -119,8 +119,8 @@ All notable changes to PC Cleaner are documented here. The format follows [Keep 
 - **Registry scan ignored Run values and App Paths** because whole scan roots were whitelisted. Whitelist now matches only specific safe Run values; App Paths and Run scans work.
 - **Purge Bin lost original paths and could not restore folders**; entries now restore to their original locations and folders are supported.
 - **Registry backups are now restorable** from a Backups tab using `reg import`.
-- **Monitor CPU readings and overhead** — replaced per-call `Monitor::new()` with a persistent sampler thread that only samples while a live view is active.
-- **Startup no longer blocks or pegs CPU** — scans run lazily per page with progress and cancellation; heavy directory walks are cancellable.
+- **Monitor CPU readings and overhead** â€” replaced per-call `Monitor::new()` with a persistent sampler thread that only samples while a live view is active.
+- **Startup no longer blocks or pegs CPU** â€” scans run lazily per page with progress and cancellation; heavy directory walks are cancellable.
 - Excluded folders in Settings are now honoured by cleanup and leftover scanning/cleaning.
 
 ### Known limitations
