@@ -133,6 +133,7 @@ pub struct InstalledApp {
     pub version: String,
     pub publisher: String,
     pub install_location: String,
+    pub display_icon: String,
     pub uninstall_string: String,
     pub size_bytes: u64,
     pub install_date: String,
@@ -151,6 +152,7 @@ pub struct LeftoverItem {
     pub file_count: u64,
     pub reason: String,
     pub confidence: String,
+    pub source_app: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]

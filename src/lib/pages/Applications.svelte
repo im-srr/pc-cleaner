@@ -418,7 +418,8 @@
 								<Badge variant={item.confidence === 'High' ? 'safe' : item.confidence === 'Medium' ? 'info' : 'caution'}>
 									{item.confidence} confidence
 								</Badge>
-								<Badge variant="neutral">{item.root}</Badge>
+								<Badge variant="info">App: {item.sourceApp || item.name}</Badge>
+						<Badge variant="neutral">{item.root}</Badge>
 							</div>
 							<div class="item-path mono" title={item.path}>{item.path} · {item.reason}</div>
 					</div>

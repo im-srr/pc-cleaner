@@ -102,6 +102,7 @@ export interface LeftoverItem {
 	fileCount: number;
 	reason: string;
 	confidence: string;
+	sourceApp: string;
 }
 
 export interface RegistryIssue {
@@ -124,6 +125,7 @@ export interface InstalledApp {
 	version: string;
 	publisher: string;
 	installLocation: string;
+	displayIcon?: string;
 	uninstallString: string;
 	sizeBytes: number;
 	installDate: string;

@@ -64,6 +64,7 @@ pub fn list_installed_apps() -> Vec<InstalledApp> {
             let version: String = sub.get_value("DisplayVersion").unwrap_or_default();
             let publisher: String = sub.get_value("Publisher").unwrap_or_default();
             let install_location: String = sub.get_value("InstallLocation").unwrap_or_default();
+            let display_icon: String = sub.get_value("DisplayIcon").unwrap_or_default();
             let uninstall_string: String = sub.get_value("UninstallString").unwrap_or_default();
             let est_kb: u32 = sub.get_value("EstimatedSize").unwrap_or(0);
             let install_date_raw: String = sub.get_value("InstallDate").unwrap_or_default();
@@ -82,6 +83,7 @@ pub fn list_installed_apps() -> Vec<InstalledApp> {
                 version,
                 publisher,
                 install_location,
+                display_icon,
                 uninstall_string,
                 size_bytes: est_kb as u64 * 1024,
                 install_date,
@@ -223,22 +225,170 @@ pub fn scan_roots() -> Vec<(String, PathBuf)> {
     roots
 }
 
+const GENERIC_TOKENS: [&str; 28] = [
+    "corp", "corporation", "inc", "ltd", "llc", "limited", "technologies", "technology",
+    "software", "systems", "system", "group", "company", "studio", "team", "labs",
+    "international", "global", "solutions", "services", "the", "and", "for", "with",
+    "bit", "x86", "x64", "app",
+];
+
+fn is_generic_token(t: &str) -> bool {
+    GENERIC_TOKENS.contains(&t)
+}
+
+fn useful_tokens(s: &str) -> Vec<String> {
+    tokens(s)
+        .into_iter()
+        .filter(|t| t.len() >= 4 && !is_generic_token(t))
+        .collect()
+}
+
+fn normalize_path(path: &Path) -> String {
+    let mut s = path.to_string_lossy().replace('/', "\\").to_lowercase();
+    while s.ends_with('\\') && !s.ends_with(":\\") && s.len() > 3 {
+        s.pop();
+    }
+    s
+}
+
+fn expand_env_vars(s: &str) -> String {
+    let mut out = String::new();
+    let mut chars = s.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '%' {
+            let mut name = String::new();
+            let mut closed = false;
+            while let Some(nc) = chars.next() {
+                if nc == '%' {
+                    closed = true;
+                    break;
+                }
+                name.push(nc);
+            }
+            if closed {
+                if let Ok(v) = std::env::var(&name) {
+                    out.push_str(&v);
+                } else {
+                    out.push('%');
+                    out.push_str(&name);
+                    out.push('%');
+                }
+            } else {
+                out.push('%');
+                out.push_str(&name);
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// Extracts the executable path from uninstaller/DisplayIcon command strings.
+fn command_exe_path(raw: &str) -> Option<PathBuf> {
+    let mut s = raw.trim();
+    if s.is_empty() || s.to_lowercase().contains("msiexec") {
+        return None;
+    }
+    // DisplayIcon may be `"C:\path\app.exe",0` or `C:\path\app.exe,0`.
+    if let Some(idx) = s.rfind(',') {
+        if s[idx + 1..].trim().chars().all(|c| c.is_ascii_digit()) && idx > 2 {
+            s = s[..idx].trim();
+        }
+    }
+    let path_part = if let Some(rest) = s.strip_prefix('"') {
+        rest.split('"').next().unwrap_or(rest)
+    } else if let Some(idx) = s.to_lowercase().find(".exe") {
+        &s[..idx + 4]
+    } else {
+        s.split_whitespace().next().unwrap_or(s)
+    };
+    let expanded = expand_env_vars(path_part.trim());
+    let trimmed = expanded.strip_prefix("\\??\\").unwrap_or(&expanded).trim();
+    if trimmed.is_empty() || !(trimmed.contains('\\') || trimmed.contains('/')) {
+        return None;
+    }
+    Some(PathBuf::from(trimmed))
+}
+
+struct OwnedIndex {
+    tokens: Vec<String>,
+    owned_roots: HashSet<String>,
+}
+
+impl OwnedIndex {
+    fn from_apps(apps: &[InstalledApp]) -> Self {
+        let mut tokens: Vec<String> = Vec::new();
+        let mut owned_roots: HashSet<String> = HashSet::new();
+        let roots = scan_roots();
+        for app in apps {
+            tokens.extend(useful_tokens(&app.name));
+            tokens.extend(useful_tokens(&app.publisher));
+            tokens.extend(useful_tokens(&app.install_location));
+            let mut paths: Vec<PathBuf> = Vec::new();
+            if !app.install_location.trim().is_empty() {
+                paths.push(PathBuf::from(app.install_location.trim()));
+            }
+            if let Some(p) = command_exe_path(&app.uninstall_string) {
+                paths.push(p);
+            }
+            if let Some(p) = command_exe_path(&app.display_icon) {
+                paths.push(p);
+            }
+            for p in paths {
+                let dir = if p.is_file() || p.extension().is_some() {
+                    p.parent().map(Path::to_path_buf).unwrap_or_else(|| p.clone())
+                } else {
+                    p.clone()
+                };
+                if let Some(name) = dir.file_name() {
+                    tokens.extend(useful_tokens(&name.to_string_lossy()));
+                }
+                if let Some(parent_name) = dir.parent().and_then(|x| x.file_name()) {
+                    tokens.extend(useful_tokens(&parent_name.to_string_lossy()));
+                }
+                // Mark the immediate child folder under each scan root as owned by this app.
+                for (_, root) in &roots {
+                    let root_norm = normalize_path(root);
+                    let dir_norm = normalize_path(&dir);
+                    if let Some(rest) = dir_norm.strip_prefix(&format!("{root_norm}\\")) {
+                        if let Some(first) = rest.split('\\').next() {
+                            if !first.is_empty() {
+                                owned_roots.insert(format!("{root_norm}\\{first}"));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        tokens.sort();
+        tokens.dedup();
+        Self { tokens, owned_roots }
+    }
+
+    fn owns_folder(&self, name: &str, path: &Path) -> bool {
+        let norm = normalize(name);
+        if norm.len() >= 3
+            && !is_generic_token(&norm)
+            && self
+                .tokens
+                .iter()
+                .any(|t| t.len() >= 4 && (t.contains(&norm) || norm.contains(t.as_str())))
+        {
+            return true;
+        }
+        let path_norm = normalize_path(path);
+        self.owned_roots
+            .iter()
+            .any(|owned| path_norm == *owned || path_norm.starts_with(&format!("{owned}\\")))
+    }
+}
+
 pub fn scan_leftovers(progress: &Progress) -> Vec<LeftoverItem> {
     set_exclusions_from_settings();
     progress.phase("Reading installed applications");
     let apps = list_installed_apps();
-    let mut known: Vec<String> = Vec::new();
-    for app in &apps {
-        known.extend(tokens(&app.name));
-        known.extend(tokens(&app.publisher));
-        if !app.install_location.is_empty() {
-            if let Some(fname) = Path::new(&app.install_location).file_name() {
-                known.extend(tokens(&fname.to_string_lossy()));
-            }
-        }
-    }
-    known.sort();
-    known.dedup();
+    let owned = OwnedIndex::from_apps(&apps);
 
     let mut out: Vec<LeftoverItem> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
@@ -271,10 +421,7 @@ pub fn scan_leftovers(progress: &Progress) -> Vec<LeftoverItem> {
             if norm.len() < 3 || is_system_folder(&norm) {
                 continue;
             }
-            let matched = known
-                .iter()
-                .any(|t| t.contains(&norm) || norm.contains(t.as_str()));
-            if matched {
+            if owned.owns_folder(&name, &path) {
                 continue;
             }
             let id = path.to_string_lossy().to_string();
@@ -289,13 +436,14 @@ pub fn scan_leftovers(progress: &Progress) -> Vec<LeftoverItem> {
             }
             out.push(LeftoverItem {
                 id,
-                name,
+                name: name.clone(),
                 path: path.to_string_lossy().to_string(),
                 root: root_label.clone(),
                 bytes,
                 file_count: files,
                 reason: "No matching installed application found".into(),
                 confidence: "Medium".into(),
+                source_app: name,
             });
         }
     }
@@ -379,15 +527,7 @@ pub fn scan_targeted(
 
     // Legacy for old tokens helper; exact compare done below.
     let _ = &name_norm;
-    // Skip folders that still belong to a remaining installed application.
-    let remaining: Vec<String> = list_installed_apps()
-        .into_iter()
-        .flat_map(|a| {
-            let mut t = tokens(&a.name);
-            t.extend(tokens(&a.publisher));
-            t
-        })
-        .collect();
+    let owned = OwnedIndex::from_apps(&list_installed_apps());
 
     let mut out: Vec<LeftoverItem> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
@@ -413,7 +553,7 @@ pub fn scan_targeted(
             if norm.len() < 3 || is_system_folder(&norm) {
                 continue;
             }
-            if remaining.iter().any(|t| t == &norm || t.contains(&norm) || norm.contains(t.as_str())) {
+            if owned.owns_folder(&folder_name, &path) {
                 continue;
             }
             let exact = norm == normalize(name) || norm == norm_filename(name);
@@ -456,6 +596,7 @@ pub fn scan_targeted(
                     _ => "Publisher match only - review carefully".into(),
                 },
                 confidence: confidence.to_string(),
+                source_app: name.to_string(),
             });
         }
     }
@@ -525,4 +666,49 @@ pub fn clean(items: &[LeftoverItem], progress: &Progress) -> CleanReport {
         store.save();
     }
     report
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn app(name: &str, publisher: &str, install_location: &str, display_icon: &str, uninstall: &str) -> InstalledApp {
+        InstalledApp {
+            id: "test".into(),
+            hive: "HKLM".into(),
+            key_path: "k".into(),
+            requires_admin: true,
+            name: name.into(),
+            version: "1".into(),
+            publisher: publisher.into(),
+            install_location: install_location.into(),
+            display_icon: display_icon.into(),
+            uninstall_string: uninstall.into(),
+            size_bytes: 0,
+            install_date: String::new(),
+            age_months: None,
+            unused_candidate: false,
+        }
+    }
+
+    #[test]
+    fn owned_index_excludes_app_folders_from_install_and_uninstall_paths() {
+        let pf = std::env::var("ProgramFiles").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from("C:\\Program Files"));
+        let uninstall = format!("{}\\DAUM\\PotPlayer\\uninstall.exe", pf.display());
+        let apps = vec![app("PotPlayer-64 bit", "Kakao Corp.", "", "", &uninstall)];
+        let idx = OwnedIndex::from_apps(&apps);
+        assert!(idx.owns_folder("DAUM", &pf.join("DAUM")));
+        assert!(idx.owns_folder("Daum", Path::new("C:\\Users\\x\\AppData\\Roaming\\Daum")));
+        assert!(idx.owns_folder("PotPlayerMini64", Path::new("C:\\Users\\x\\AppData\\Roaming\\PotPlayerMini64")));
+        assert!(!idx.owns_folder("TotallyUnrelatedFolder", Path::new("C:\\Users\\x\\AppData\\Roaming\\TotallyUnrelatedFolder")));
+    }
+
+    #[test]
+    fn generic_publisher_tokens_do_not_hide_other_folders() {
+        let apps = vec![app("Acme Software", "Example Technologies Inc.", "", "", "")];
+        let idx = OwnedIndex::from_apps(&apps);
+        assert!(idx.owns_folder("Acme", Path::new("C:\\Users\\x\\AppData\\Roaming\\Acme")));
+        assert!(!idx.owns_folder("Software", Path::new("C:\\Users\\x\\AppData\\Roaming\\Software")));
+        assert!(!idx.owns_folder("Technologies", Path::new("C:\\Users\\x\\AppData\\Roaming\\Technologies")));
+    }
 }

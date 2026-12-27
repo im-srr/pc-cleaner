@@ -2,6 +2,12 @@
 
 All notable changes to PC Cleaner are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- Leftover Finder no longer flags folders belonging to installed apps whose registry entry lacks `InstallLocation` (e.g. PotPlayer's `Program Files\DAUM`): ownership now derives from `UninstallString` / `DisplayIcon` / install-location paths, marks the immediate child folder under each scan root as owned, ignores generic publisher tokens (Corp/Inc/Software/Technologies/bit/etc.), and targeted post-uninstall leftovers now show the owning app name (`sourceApp` badge in the UI).
+
 ## [0.6.1] - 2026-12-27
 
 ### Fixed
