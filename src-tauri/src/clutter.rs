@@ -188,7 +188,9 @@ pub fn scan_large_files(progress: &Progress) -> Vec<ClutterItem> {
                 return true;
             }
             let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
-            if ["AppData", "Windows", "node_modules", ".git", "$Recycle.Bin"].contains(&name) {
+            if name.starts_with('.')
+                || ["AppData", "Windows", "node_modules", "$Recycle.Bin", "target", "vendor"].contains(&name)
+            {
                 return false;
             }
             !(p != profile && is_reparse_point(p))
