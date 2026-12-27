@@ -2,6 +2,18 @@
 
 All notable changes to PC Cleaner are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.6.1] - 2026-12-27
+
+### Fixed
+
+- **Purge Bin failed removals no longer orphan payloads.** `empty_all()` and `delete_entry()` now keep an entry in `index.json` whenever `remove_dir_all` fails (for example a file in use, access denied, or a locked folder) instead of silently dropping the index entry and leaving an invisible `items/<uuid>/payload` folder behind. `prune_older_than()` already kept failed entries and keeps doing so. The Purge Bin page reports partial failures and keeps the remaining entries listed.
+- **Stale entries and orphan payload folders are reconciled on load.** `PurgeBinStore::load()` removes `items/<uuid>` folders not referenced by any index entry (cleaning up payloads left behind by earlier versions) and prunes index entries whose item folder is missing. Legacy loose-file migration is unchanged, saves its migrated index entries, and survives reconciliation on reload.
+- **Uninstaller offers keep vs delete-all data.** The NSIS uninstaller hook (`src-tauri/installer-hooks.nsh`, configured via `bundle.windows.nsis.installerHooks`) shows a prompt during interactive uninstall with **No** as the default: **Yes** permanently deletes `%LOCALAPPDATA%\PC-Cleaner` (Purge Bin, restore staging) and `%APPDATA%\PC-Cleaner` (settings, registry backups, tweaks state, activity, exports); **No** performs a normal uninstall and keeps data and the Purge Bin so items remain restorable. Ticking Tauri's "Delete the application data" checkbox also selects delete-all. Silent (`/S`), passive (`/P`) and updater (`/UPDATE`) uninstalls skip the prompt and keep user data.
+
+### Changed
+
+- **Docs:** README gained an **Uninstall** section (both data options, silent behavior, data locations, manual cleanup) and clarified Purge Bin retention and the manual **Remove expired** action; `docs/ARCHITECTURE.md` documents Purge Bin reconciliation, storage and the NSIS uninstaller hook.
+
 ## [0.6.0] - 2026-12-25
 
 ### Added

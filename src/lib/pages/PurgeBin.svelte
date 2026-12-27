@@ -103,17 +103,27 @@
 		working = true;
 		const items = [...selectedItems];
 		let ok = 0;
+		let failed = 0;
+		let firstError = '';
 		for (const entry of items) {
 			try {
 				await deletePurgeBinEntry(entry.id);
 				ok++;
-			} catch {
-				// handled by reload
+			} catch (e) {
+				failed++;
+				if (!firstError) firstError = String(e);
 			}
 		}
 		selected = new Set();
 		working = false;
-		toasts.info(`Permanently deleted ${ok} item${ok === 1 ? '' : 's'}`);
+		if (failed > 0) {
+			toasts.warning(
+				`Deleted ${ok} item${ok === 1 ? '' : 's'}, kept ${failed}`,
+				`${failed} item${failed === 1 ? '' : 's'} could not be removed and ${failed === 1 ? 'stays' : 'stay'} in the Purge Bin${firstError ? `: ${firstError}` : '.'}`,
+			);
+		} else {
+			toasts.info(`Permanently deleted ${ok} item${ok === 1 ? '' : 's'}`);
+		}
 		await load();
 	}
 
@@ -123,10 +133,17 @@
 		working = true;
 		try {
 			const report = await emptyPurgeBin();
-			toasts.success(
-				'Purge Bin emptied',
-				`${report.deletedCount} item${report.deletedCount === 1 ? '' : 's'} permanently deleted · ${formatBytes(report.freedBytes)} reclaimed.`,
-			);
+			if (report.failedCount > 0) {
+				toasts.warning(
+					'Some Purge Bin items could not be removed',
+					`${report.deletedCount} deleted · ${formatBytes(report.freedBytes)} reclaimed · ${report.failedCount} kept and still listed${report.errors[0] ? ` (${report.errors[0]})` : ''}.`,
+				);
+			} else {
+				toasts.success(
+					'Purge Bin emptied',
+					`${report.deletedCount} item${report.deletedCount === 1 ? '' : 's'} permanently deleted · ${formatBytes(report.freedBytes)} reclaimed.`,
+				);
+			}
 			selected = new Set();
 			await load();
 		} catch (e) {
@@ -142,7 +159,12 @@
 		working = true;
 		try {
 			const report = await prunePurgeBin();
-			if (report.deletedCount > 0) {
+			if (report.failedCount > 0) {
+				toasts.warning(
+					'Some expired Purge Bin items could not be removed',
+					`${report.deletedCount} deleted · ${report.failedCount} kept and still listed.`,
+				);
+			} else if (report.deletedCount > 0) {
 				toasts.success(
 					'Expired Purge Bin items removed',
 					`${report.deletedCount} item${report.deletedCount === 1 ? '' : 's'} older than ${settings.value.purgeBinRetentionDays} days permanently deleted.`,

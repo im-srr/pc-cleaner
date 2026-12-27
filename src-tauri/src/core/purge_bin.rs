@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -38,15 +39,23 @@ impl PurgeBinStore {
     }
 
     pub fn load() -> Self {
-        let dir = Self::base_dir();
+        Self::load_from_dir(Self::base_dir())
+    }
+
+    fn load_from_dir(dir: PathBuf) -> Self {
         let _ = fs::create_dir_all(dir.join("items"));
         let mut index: PurgeIndex =
             fs::read_to_string(dir.join("index.json"))
                 .ok()
                 .and_then(|s| serde_json::from_str(&s).ok())
                 .unwrap_or_default();
-        migrate_legacy(&dir, &mut index);
-        Self { dir, index }
+        let migrated = migrate_legacy(&dir, &mut index);
+        let reconciled = reconcile_items(&dir, &mut index);
+        let store = Self { dir, index };
+        if migrated || reconciled {
+            store.save();
+        }
+        store
     }
 
     pub fn entries(&self) -> Vec<PurgeBinEntry> {
@@ -194,8 +203,14 @@ impl PurgeBinStore {
             .iter()
             .position(|e| e.id == id)
             .ok_or_else(|| "Purge Bin entry not found".to_string())?;
-        let entry_dir = self.dir.join("items").join(&self.index.entries[pos].id);
-        let _ = fs::remove_dir_all(&entry_dir);
+        let entry_name = self.index.entries[pos].original_name.clone();
+        let entry_id = self.index.entries[pos].id.clone();
+        let entry_dir = self.dir.join("items").join(&entry_id);
+        if let Err(e) = fs::remove_dir_all(&entry_dir) {
+            return Err(format!(
+                "Could not permanently delete {entry_name}: {e}"
+            ));
+        }
         self.index.entries.remove(pos);
         self.save();
         Ok(())
@@ -204,6 +219,7 @@ impl PurgeBinStore {
     pub fn empty_all(&mut self) -> CleanReport {
         let mut report = CleanReport::default();
         let entries = std::mem::take(&mut self.index.entries);
+        let mut keep: Vec<PurgeBinEntry> = Vec::new();
         for entry in entries {
             let entry_dir = self.dir.join("items").join(&entry.id);
             match fs::remove_dir_all(&entry_dir) {
@@ -212,13 +228,17 @@ impl PurgeBinStore {
                     report.deleted_count += 1;
                 }
                 Err(e) => {
+                    // Keep the entry indexed so its payload never becomes an
+                    // invisible orphan that the user cannot see or retry.
                     report.failed_count += 1;
                     if report.errors.len() < 30 {
                         report.errors.push(format!("{}: {e}", entry.original_name));
                     }
+                    keep.push(entry);
                 }
             }
         }
+        self.index.entries = keep;
         self.save();
         report
     }
@@ -289,12 +309,60 @@ fn copy_dir_all(src: &Path, dst: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn migrate_legacy(dir: &Path, index: &mut PurgeIndex) {
-    if !index.entries.is_empty() {
-        return;
+fn is_safe_entry_id(id: &str) -> bool {
+    !id.is_empty()
+        && id != "."
+        && id != ".."
+        && !id.contains('/')
+        && !id.contains('\\')
+        && !id.contains(':')
+}
+
+/// Reconciles the index with the payload folders on disk so the two never drift:
+/// - index entries whose `items/<id>` folder is missing are pruned;
+/// - `items/<id>` folders no longer referenced by any index entry (for example
+///   payloads left behind by earlier failed removals) are deleted.
+/// Returns `true` when the index changed and has to be saved.
+fn reconcile_items(dir: &Path, index: &mut PurgeIndex) -> bool {
+    let items_dir = dir.join("items");
+    let before = index.entries.len();
+    index.entries.retain(|entry| {
+        if !is_safe_entry_id(&entry.id) {
+            return false;
+        }
+        let entry_dir = items_dir.join(&entry.id);
+        entry_dir.is_dir() && !is_reparse_point(&entry_dir)
+    });
+    let changed = index.entries.len() != before;
+
+    let referenced: HashSet<&str> = index.entries.iter().map(|e| e.id.as_str()).collect();
+    if let Ok(rd) = fs::read_dir(&items_dir) {
+        for entry in rd.flatten() {
+            let path = entry.path();
+            let Ok(file_type) = entry.file_type() else { continue };
+            if !file_type.is_dir() || is_reparse_point(&path) {
+                continue;
+            }
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if referenced.contains(name.as_ref()) {
+                continue;
+            }
+            // Orphan payload folder: ignore a failed removal here, it is retried
+            // on the next load instead of blocking access to the rest of the bin.
+            let _ = fs::remove_dir_all(&path);
+        }
     }
-    let Ok(rd) = fs::read_dir(dir) else { return };
-    let existing_ids: std::collections::HashSet<String> =
+    changed
+}
+
+fn migrate_legacy(dir: &Path, index: &mut PurgeIndex) -> bool {
+    if !index.entries.is_empty() {
+        return false;
+    }
+    let Ok(rd) = fs::read_dir(dir) else { return false };
+    let mut changed = false;
+    let existing_ids: HashSet<String> =
         index.entries.iter().map(|e| e.id.clone()).collect();
     for entry in rd.flatten() {
         let path = entry.path();
@@ -339,21 +407,259 @@ fn migrate_legacy(dir: &Path, index: &mut PurgeIndex) {
             category: "legacy".into(),
             source: "legacy".into(),
         });
+        changed = true;
     }
+    changed
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    struct TempDir(PathBuf);
+
+    impl TempDir {
+        fn new() -> Self {
+            let dir =
+                std::env::temp_dir().join(format!("pc-cleaner-test-{}", Uuid::new_v4()));
+            fs::create_dir_all(dir.join("items")).unwrap();
+            Self(dir)
+        }
+
+        fn path(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            clear_readonly_tree(&self.0);
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn clear_readonly_tree(path: &Path) {
+        let Ok(rd) = fs::read_dir(path) else { return };
+        for entry in rd.flatten() {
+            let p = entry.path();
+            if p.is_dir() {
+                clear_readonly_tree(&p);
+                continue;
+            }
+            if let Ok(md) = fs::metadata(&p) {
+                let mut perms = md.permissions();
+                if perms.readonly() {
+                    perms.set_readonly(false);
+                    let _ = fs::set_permissions(&p, perms);
+                }
+            }
+        }
+    }
+
+    fn entry(id: &str, name: &str, deleted_at: u64) -> PurgeBinEntry {
+        PurgeBinEntry {
+            id: id.to_string(),
+            original_name: name.to_string(),
+            original_path: format!("C:\\Users\\test\\{name}"),
+            entry_type: "file".into(),
+            bytes: 7,
+            deleted_at,
+            category: "test".into(),
+            source: "test".into(),
+        }
+    }
+
+    fn write_index(dir: &Path, entries: Vec<PurgeBinEntry>) {
+        let json = serde_json::to_string_pretty(&PurgeIndex { entries }).unwrap();
+        fs::write(dir.join("index.json"), json).unwrap();
+    }
+
+    fn make_item(dir: &Path, id: &str) -> PathBuf {
+        let entry_dir = dir.join("items").join(id);
+        fs::create_dir_all(&entry_dir).unwrap();
+        fs::write(entry_dir.join("payload"), b"payload").unwrap();
+        entry_dir
+    }
+
+    fn make_store(dir: &Path, entries: Vec<PurgeBinEntry>) -> PurgeBinStore {
+        PurgeBinStore {
+            dir: dir.to_path_buf(),
+            index: PurgeIndex { entries },
+        }
+    }
+
     #[test]
     fn round_trip_unique_dest() {
-        let dir = std::env::temp_dir().join(format!("pc-cleaner-test-{}", Uuid::new_v4()));
-        fs::create_dir_all(&dir).unwrap();
-        let f = dir.join("a.txt");
+        let tmp = TempDir::new();
+        let f = tmp.path().join("a.txt");
         fs::write(&f, b"x").unwrap();
         let other = unique_dest(f.clone());
         assert_ne!(f, other);
-        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reconcile_removes_orphan_item_folders_and_keeps_referenced() {
+        let tmp = TempDir::new();
+        let kept_id = Uuid::new_v4().to_string();
+        let orphan_id = Uuid::new_v4().to_string();
+        let kept_dir = make_item(tmp.path(), &kept_id);
+        let orphan_dir = make_item(tmp.path(), &orphan_id);
+        write_index(tmp.path(), vec![entry(&kept_id, "kept.txt", 10)]);
+
+        let store = PurgeBinStore::load_from_dir(tmp.path().to_path_buf());
+        let entries = store.entries();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].id, kept_id);
+        assert!(kept_dir.join("payload").is_file());
+        assert!(!orphan_dir.exists());
+    }
+
+    #[test]
+    fn reconcile_prunes_entries_with_missing_item_folder_and_saves() {
+        let tmp = TempDir::new();
+        let present_id = Uuid::new_v4().to_string();
+        let missing_id = Uuid::new_v4().to_string();
+        make_item(tmp.path(), &present_id);
+        write_index(
+            tmp.path(),
+            vec![
+                entry(&present_id, "present.txt", 20),
+                entry(&missing_id, "missing.txt", 10),
+            ],
+        );
+
+        let store = PurgeBinStore::load_from_dir(tmp.path().to_path_buf());
+        let entries = store.entries();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].id, present_id);
+
+        let saved = fs::read_to_string(tmp.path().join("index.json")).unwrap();
+        let parsed: PurgeIndex = serde_json::from_str(&saved).unwrap();
+        assert_eq!(parsed.entries.len(), 1);
+        assert_eq!(parsed.entries[0].id, present_id);
+    }
+
+    #[test]
+    fn reconcile_rejects_entry_ids_that_could_escape_items_dir() {
+        let tmp = TempDir::new();
+        let present_id = Uuid::new_v4().to_string();
+        make_item(tmp.path(), &present_id);
+        write_index(
+            tmp.path(),
+            vec![
+                entry(&present_id, "present.txt", 20),
+                entry("..\\outside", "outside.txt", 10),
+            ],
+        );
+
+        let store = PurgeBinStore::load_from_dir(tmp.path().to_path_buf());
+        let entries = store.entries();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].id, present_id);
+    }
+
+    #[test]
+    fn empty_all_keeps_entries_whose_removal_fails() {
+        let tmp = TempDir::new();
+        let ok_id = Uuid::new_v4().to_string();
+        let fail_id = Uuid::new_v4().to_string();
+        make_item(tmp.path(), &ok_id);
+        // A plain file where the item folder is expected makes `remove_dir_all` fail.
+        let failed_item = tmp.path().join("items").join(&fail_id);
+        fs::write(&failed_item, b"not a directory").unwrap();
+        let mut store = make_store(
+            tmp.path(),
+            vec![
+                entry(&ok_id, "ok.txt", 20),
+                entry(&fail_id, "locked.txt", 10),
+            ],
+        );
+
+        let report = store.empty_all();
+        assert_eq!(report.deleted_count, 1);
+        assert_eq!(report.failed_count, 1);
+        assert!(!report.errors.is_empty());
+        let entries = store.entries();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].id, fail_id);
+        assert!(!tmp.path().join("items").join(&ok_id).exists());
+        assert!(failed_item.exists());
+    }
+
+    #[test]
+    fn delete_entry_returns_error_and_keeps_entry_when_removal_fails() {
+        let tmp = TempDir::new();
+        let fail_id = Uuid::new_v4().to_string();
+        let failed_item = tmp.path().join("items").join(&fail_id);
+        fs::write(&failed_item, b"not a directory").unwrap();
+        let mut store = make_store(
+            tmp.path(),
+            vec![entry(&fail_id, "locked.txt", 10)],
+        );
+
+        let err = store.delete_entry(&fail_id).unwrap_err();
+        assert!(err.contains("locked.txt"));
+        let entries = store.entries();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].id, fail_id);
+        assert!(failed_item.exists());
+    }
+
+    #[test]
+    fn delete_entry_success_removes_entry_and_item_folder() {
+        let tmp = TempDir::new();
+        let id = Uuid::new_v4().to_string();
+        let item_dir = make_item(tmp.path(), &id);
+        let mut store = make_store(tmp.path(), vec![entry(&id, "gone.txt", 10)]);
+
+        store.delete_entry(&id).unwrap();
+        assert!(store.entries().is_empty());
+        assert!(!item_dir.exists());
+    }
+
+    #[test]
+    fn prune_older_than_keeps_entries_whose_removal_fails() {
+        let tmp = TempDir::new();
+        let ok_id = Uuid::new_v4().to_string();
+        let fail_id = Uuid::new_v4().to_string();
+        make_item(tmp.path(), &ok_id);
+        let failed_item = tmp.path().join("items").join(&fail_id);
+        fs::write(&failed_item, b"not a directory").unwrap();
+        let mut store = make_store(
+            tmp.path(),
+            vec![
+                entry(&ok_id, "old-ok.txt", 1),
+                entry(&fail_id, "old-locked.txt", 1),
+            ],
+        );
+
+        let report = store.prune_older_than(30);
+        assert_eq!(report.deleted_count, 1);
+        assert_eq!(report.failed_count, 1);
+        let entries = store.entries();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].id, fail_id);
+    }
+
+    #[test]
+    fn legacy_files_migrate_and_survive_reconcile_on_reload() {
+        let tmp = TempDir::new();
+        let legacy_file = tmp.path().join("1234_old file.txt");
+        fs::write(&legacy_file, b"legacy payload").unwrap();
+
+        let first = PurgeBinStore::load_from_dir(tmp.path().to_path_buf());
+        let entries = first.entries();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].original_name, "old file.txt");
+        let payload = tmp.path().join("items").join(&entries[0].id).join("payload");
+        assert!(payload.is_file());
+        assert!(!legacy_file.exists());
+        drop(first);
+
+        let second = PurgeBinStore::load_from_dir(tmp.path().to_path_buf());
+        let entries = second.entries();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].original_name, "old file.txt");
+        assert!(payload.is_file());
     }
 }

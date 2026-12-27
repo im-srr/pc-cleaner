@@ -1,4 +1,4 @@
-# Architecture (v0.6.0)
+# Architecture (v0.6.1)
 
 PC Cleaner is a two-layer Tauri v2 application:
 
@@ -36,7 +36,7 @@ PC Cleaner is a two-layer Tauri v2 application:
 | `leftovers.rs` | Registry installed-app enumeration (install date, age months, unused hint, hive/key path/admin flag); leftover folder scan with progress/cancel and system-folder stoplist; cleanup validates root parent + exclusion + reparse points. |
 | `registry.rs` | Scans uninstall entries, Run values (specific whitelist values only), App Paths. Clean validates scan-root membership and exports native JSON backups via `core/backup`. |
 | `core/paths.rs` | Safety: protected root list, path normalization (case-insensitive, component-aware), reparse-point detection, symlink-resolving `validate_allowed_target(path, allowed_root)`, thread-local excluded folders loaded from settings. |
-| `core/purge_bin.rs` | **Purge Bin v2**: `%LOCALAPPDATA%\PC-Cleaner\PurgeBin\{index.json, items/<id>/payload}`. Entries record original name/path, type, bytes, timestamp, category, source. Handles cross-volume copy fallback, conflict-safe restore, permanent delete, empty, retention prune, and legacy file migration. |
+| `core/purge_bin.rs` | **Purge Bin v2**: `%LOCALAPPDATA%\PC-Cleaner\PurgeBin\{index.json, items/<id>/payload}`. Entries record original name/path, type, bytes, timestamp, category, source. Handles cross-volume copy fallback, conflict-safe restore, permanent delete, empty, retention prune, and legacy file migration. **Reconciliation on load:** `load()` deletes `items/<id>` folders not referenced by any index entry and prunes index entries whose item folder is missing (invalid/non-UUID-safe ids are dropped). `empty_all()` and `delete_entry()` keep entries when `remove_dir_all` fails, `prune_older_than()` keeps failed entries, and migrated legacy entries are saved so they survive reconciliation. |
 | `core/backup.rs` | Pure-Rust native registry backups under `%APPDATA%\PC-Cleaner\Backups\registry\backup-<ts>` (`manifest.json` + `backup-N.json`). Reads key trees with winreg `get_raw_value` (hex-encoded bytes + type code) and restores by recreating keys/values with `create_subkey`/`set_raw_value` — no `reg.exe`/`reg import`/`reg export`. Only roots under the Registry Cleaner scan list may be backed up or restored; legacy v0.2.0 `.reg` backups are reported as not restorable natively. |
 | `core/pdh.rs` | Minimal native PDH sampler for the taskbar overlay (GPU Engine + PhysicalDisk counters). Missing counters stay `None` and render as `--`. No WMI or child processes. |
 | `core/mod.rs` | `now_unix_secs`. No hidden-command helpers — the runtime never spawns console processes. |
@@ -75,6 +75,7 @@ PC Cleaner is a two-layer Tauri v2 application:
 %LOCALAPPDATA%\PC-Cleaner\
   PurgeBin\index.json
   PurgeBin\items\<uuid>\payload
+  Restored\                         # fallback destination for restored legacy entries without an original path
 %APPDATA%\PC-Cleaner\
   settings.json
   exports\settings-YYYYMMDD-HHMMSS.json
@@ -82,6 +83,18 @@ PC Cleaner is a two-layer Tauri v2 application:
   Backups\registry\backup-<timestamp>\manifest.json + backup-N.json
   Tweaks\state.json
 ```
+
+The install directory (`%LOCALAPPDATA%\pc-cleaner`) and the local data directory (`%LOCALAPPDATA%\PC-Cleaner`) resolve to the same folder on case-insensitive Windows; the NSIS uninstaller removes the app files and keeps the data folders unless the user chooses delete-all.
+
+`PurgeBinStore::load()` reconciles the index with `items/` on every access: unreferenced `items/<uuid>` folders left behind by failed removals are deleted and index entries whose item folder is missing are pruned. A payload removal that fails during **Empty bin**, **Delete**, or **Remove expired** leaves the entry indexed (and shown in the UI with its error) so it is never turned into an invisible orphan.
+
+## Uninstaller hook
+
+`src-tauri/installer-hooks.nsh` is wired through `bundle.windows.nsis.installerHooks` in `tauri.conf.json`; Tauri `!include`s it in the generated `nsis/x64/installer.nsi` and inserts `NSIS_HOOK_POSTUNINSTALL` at the end of `Section Uninstall` (after app files, shortcuts, registry values and Tauri's own `Delete the application data` block).
+
+- **Interactive uninstall:** unless Tauri's **Delete the application data** checkbox (`/DELETEAPPDATA`) is already selected, a `MessageBox MB_YESNO|MB_ICONEXCLAMATION|MB_DEFBUTTON2` prompt (default **No**) asks whether to permanently delete all PC Cleaner data. **Yes** runs `RMDir /r "$LOCALAPPDATA\PC-Cleaner"` and `RMDir /r "$APPDATA\PC-Cleaner"`; **No** keeps data and the Purge Bin so items remain restorable.
+- **Non-interactive uninstalls:** `IfSilent` skips the prompt on `/S` (silent) uninstalls and keeps data; `/UPDATE` and `/P` (passive) uninstalls also skip the prompt and keep data.
+- The hook is plain NSIS (MessageBox / RMDir, no System plugin or child process) and only runs from the uninstaller. The MSI bundle has no custom uninstall prompt and leaves data in place; see README **Uninstall** for manual cleanup.
 
 ## Frontend structure
 
@@ -126,7 +139,7 @@ src/
 
 `settings.apply()` sets `document.documentElement.dataset.theme` (`dark`/`light` resolved from `system` + `prefers-color-scheme`) and `data-motion` (`reduced` when OS reduce-motion or setting is on). `base.css` enforces an instant/no-animation fallback for `[data-motion='reduced']`; `[data-profile='low']` disables `.decorative` loops. Sparklines and the taskbar overlay do not animate; repaint only when values change.
 
-## Commands (v0.6.0)
+## Commands (v0.6.1)
 
 `scan_cleanup(jobId)`, `clean_cleanup(items, isAdmin, jobId)`, `scan_leftovers(jobId)`, `clean_leftovers(items, jobId)`, `scan_registry(jobId)`, `clean_registry(items, isAdmin)`, `list_installed_apps()`, `uninstall_app(hive, keyPath)`, `scan_leftovers_for_app(request, jobId)`, `list_store_apps()`, `list_bloatware()`, `remove_bloatware(packageName)`, `list_startup()`, `set_startup_enabled(item, enabled)`, `remove_startup(item)`, `open_startup_location(item)`, `scan_clutter(kind, jobId)`, `delete_clutter(items, jobId)`, `scan_duplicates(jobId)`, `analyze_folder(path?)`, `list_tweaks()`, `apply_tweak(id)`, `revert_tweak(id)`, `set_power_plan(plan)`, `revert_all_tweaks()`, `get_system_stats()`, `get_top_processes(limit)`, `monitor_set_active(active, intervalMs?, full?)`, `taskbar_configure(settings)`, `job_cancel(jobId)`, `list_purge_bin()`, `restore_purge_bin(entryId)`, `delete_purge_bin_entry(entryId)`, `empty_purge_bin()`, `prune_purge_bin()`, `get_settings()`, `set_settings(settings)`, `export_settings()`, `import_settings(path)`, `profile_detect()`, `list_activity(limit?)`, `clear_activity()`, `restart_elevated()`, `list_registry_backups()`, `restore_registry_backup(id)`, `admin_status()`, `check_updates()`, `probe_update_asset(url)`, `open_releases()`, `open_data_folder()`.
 
@@ -160,13 +173,13 @@ Remaining limitation: installers are not Authenticode-signed (the updater uses m
 
 ## Configuration
 
-- `src-tauri/tauri.conf.json`: `frontendDist ../dist`, `devUrl http://localhost:8080`, window 1080×700 (min 940×620), CSP, bundle targets (all), `createUpdaterArtifacts: true`, publisher/copyright/license metadata, version 0.6.0, `plugins.updater` (minisign public key + `latest.json` endpoint). `additionalBrowserArgs` disables WebView2 background networking/component updates/sync/domain reliability (keeping wry's default `msWebOOUI`, `msPdfOOUI`, `msSmartScreenProtection` disables).
+- `src-tauri/tauri.conf.json`: `frontendDist ../dist`, `devUrl http://localhost:8080`, window 1080×700 (min 940×620), CSP, bundle targets (all), `createUpdaterArtifacts: true`, publisher/copyright/license metadata, version 0.6.1, `bundle.windows.nsis.installerHooks: "installer-hooks.nsh"` (uninstaller keep/delete-all data prompt + silent-skip), `plugins.updater` (minisign public key + `latest.json` endpoint). `additionalBrowserArgs` disables WebView2 background networking/component updates/sync/domain reliability (keeping wry's default `msWebOOUI`, `msPdfOOUI`, `msSmartScreenProtection` disables).
 - `vite.config.ts`: port 8080, host 127.0.0.1, `__APP_VERSION__` define, esbuild minify, ignores `src-tauri`.
 - `src-tauri/capabilities/default.json`: `core:default`, `updater:default`, `process:default` for the main window.
 
 ## Build & release
 
-`npm run tauri build` → Vite production build → Rust release profile (`opt-level = "s"`, `lto = true`, `codegen-units = 1`, `strip = true`) → embedded frontend → signed NSIS + MSI installers + updater artifacts in `src-tauri/target/release/bundle/`. Signing needs `TAURI_SIGNING_PRIVATE_KEY` (and optionally `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`) in the environment. Pushing a `v*` tag triggers `.github/workflows/release.yml`, which builds on `windows-latest` and creates a draft GitHub Release with installers, `.sig` files and `latest.json` attached (published manually or via `gh release edit --draft=false`).
+`npm run tauri build` → Vite production build → Rust release profile (`opt-level = "s"`, `lto = true`, `codegen-units = 1`, `strip = true`) → embedded frontend → signed NSIS + MSI installers + updater artifacts in `src-tauri/target/release/bundle/`. The generated NSIS script (`src-tauri/target/release/nsis/x64/installer.nsi`) includes `installer-hooks.nsh` via `!include` and inserts `NSIS_HOOK_POSTUNINSTALL` into the uninstaller. Signing needs `TAURI_SIGNING_PRIVATE_KEY` (and optionally `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`) in the environment. Pushing a `v*` tag triggers `.github/workflows/release.yml`, which builds on `windows-latest` and creates a draft GitHub Release with installers, `.sig` files and `latest.json` attached (published manually or via `gh release edit --draft=false`).
 
 ## Update mechanism
 

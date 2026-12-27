@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "pc-cleaner",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "identifier": "com.rasel.pc-cleaner",
   "build": {
     "frontendDist": "../dist",
@@ -47,6 +47,11 @@
     ],
     "android": {
       "debugApplicationIdSuffix": ".debug"
+    },
+    "windows": {
+      "nsis": {
+        "installerHooks": "installer-hooks.nsh"
+      }
     }
   },
   "plugins": {
