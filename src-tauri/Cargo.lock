@@ -2290,7 +2290,7 @@ dependencies = [
 
 [[package]]
 name = "pc-cleaner"
-version = "0.6.8"
+version = "0.6.9"
 dependencies = [
  "dunce",
  "log",

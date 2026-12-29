@@ -1,6 +1,6 @@
 [package]
 name = "pc-cleaner"
-version = "0.6.8"
+version = "0.6.9"
 description = "PC Cleaner - System monitor and cleanup utility"
 authors = ["Rasel"]
 license = "MIT"
