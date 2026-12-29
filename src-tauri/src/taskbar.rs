@@ -251,50 +251,45 @@ fn classify_cell(text: &str) -> FixedCellKind {
     }
 }
 
-/// Lays out the taskbar rows on a fixed column grid. Column widths are sized
-/// to worst-case templates (100 %, wide rates, every label) so changing
-/// numbers never shift columns or change the overlay width. Rate and
-/// percentage values are right-aligned inside their columns.
-pub fn layout_fixed_rows<F>(rows: &[Vec<Run>], mut measure: F, space_width: i32) -> TextLayout
+/// Lays out the taskbar rows on a fixed column grid with the classic native
+/// meter spacing: 10 px reserved padding (arrow -> rate and label -> value),
+/// 8 px group gap between metric groups, a 50 px tightest-fit rate column and
+/// a 35 px value slot. Labels and values are left-aligned inside their fixed
+/// columns (rate is right-aligned); columns never move when digits change.
+pub fn layout_fixed_rows<F>(rows: &[Vec<Run>], mut measure: F, dpi: u32) -> TextLayout
 where
     F: FnMut(&str) -> i32,
 {
-    // Clear gaps between every field/column so values stay easy to scan.
-    let gap = ((space_width as f32) * 2.5).round() as i32;
-    let gap = gap.max(5);
+    let scale = (dpi as f32 / 96.0).max(1.0);
+    let gap_arrow = ((10.0 * scale).round() as i32).max(4);
+    let gap_group = ((8.0 * scale).round() as i32).max(3);
+    let rate_target = ((50.0 * scale).round() as i32).max(30);
+    let value_target = ((35.0 * scale).round() as i32).max(20);
     let arrow_min = measure("↑:").max(measure("↓:"));
-    let rate_min = measure("999.99 MB/s").max(measure("999.99 KB/s"));
     let label_min = ["CPU:", "MEM:", "GPU:", "HDD:"]
         .iter()
         .map(|label| measure(label))
         .max()
         .unwrap_or(0);
-    let value_min = measure("100 %").max(measure("--"));
 
-    let network_present = rows
-        .iter()
-        .flat_map(|row| row.first())
-        .any(|run| matches!(classify_cell(&run.text), FixedCellKind::Arrow));
     let max_columns = rows.iter().map(|row| row.len()).max().unwrap_or(0);
     let mut col_widths = vec![0i32; max_columns];
+    let mut col_kinds: Vec<Option<FixedCellKind>> = vec![None; max_columns];
 
     for runs in rows {
         for (column, run) in runs.iter().enumerate() {
             let measured = measure(&run.text).max(0);
-            let min_width = if network_present {
-                match column {
-                    0 => arrow_min,
-                    1 => rate_min,
-                    2 | 4 => label_min,
-                    3 | 5 => value_min,
-                    _ => 0,
+            let kind = classify_cell(&run.text);
+            if let Some(slot) = col_kinds.get_mut(column) {
+                if slot.is_none() {
+                    *slot = Some(kind);
                 }
-            } else {
-                match column {
-                    0 | 2 => label_min,
-                    1 | 3 => value_min,
-                    _ => 0,
-                }
+            }
+            let min_width = match kind {
+                FixedCellKind::Arrow => arrow_min,
+                FixedCellKind::Rate => rate_target,
+                FixedCellKind::Label => label_min,
+                FixedCellKind::Value => value_target,
             };
             if let Some(slot) = col_widths.get_mut(column) {
                 *slot = (*slot).max(measured).max(min_width);
@@ -302,13 +297,22 @@ where
         }
     }
 
+    let gap_after = |kind: Option<FixedCellKind>| match kind {
+        Some(FixedCellKind::Arrow) | Some(FixedCellKind::Label) => gap_arrow,
+        Some(FixedCellKind::Rate) | Some(FixedCellKind::Value) => gap_group,
+        None => gap_group,
+    };
+
     let mut col_x = Vec::with_capacity(max_columns);
     let mut cursor = 0i32;
-    for width in &col_widths {
+    for column in 0..max_columns {
         col_x.push(cursor);
-        cursor += *width + gap;
+        cursor += col_widths[column];
+        if column + 1 < max_columns {
+            cursor += gap_after(col_kinds[column]);
+        }
     }
-    let total_width = cursor.saturating_sub(if max_columns > 0 { gap } else { 0 });
+    let total_width = cursor;
 
     let mut out_rows = Vec::new();
     for runs in rows {
@@ -321,7 +325,7 @@ where
             let cell_w = col_widths.get(column).copied().unwrap_or(width);
             let kind = classify_cell(&run.text);
             let left = match kind {
-                FixedCellKind::Rate | FixedCellKind::Value => {
+                FixedCellKind::Rate => {
                     col_x.get(column).copied().unwrap_or(0) + (cell_w - width).max(0)
                 }
                 _ => col_x.get(column).copied().unwrap_or(0),
@@ -1827,8 +1831,8 @@ mod platform {
                 self.layout = None;
                 return;
             }
-            let space_width = overlay.renderer.space_width();
-            let layout = layout_fixed_rows(&rows, |text| overlay.renderer.measure_text(text), space_width);
+            let dpi = overlay.renderer.dpi;
+            let layout = layout_fixed_rows(&rows, |text| overlay.renderer.measure_text(text), dpi);
             let metrics = pill_metrics(overlay.renderer.dpi, overlay.renderer.row_height());
             let (width, height) = pill_size(&layout, &metrics);
             if width <= 0 || height <= 0 {
@@ -2227,8 +2231,7 @@ mod platform {
                     disk_percent: Some(4.0),
                 };
                 let rows = build_rows(&sample, &TaskbarMetrics::default());
-                let space_width = overlay.renderer.space_width();
-                let layout = layout_fixed_rows(&rows, |t| overlay.renderer.measure_text(t), space_width);
+                let layout = layout_fixed_rows(&rows, |t| overlay.renderer.measure_text(t), 96);
                 let metrics = pill_metrics(96, overlay.renderer.row_height());
                 let (w, h) = pill_size(&layout, &metrics);
                 let rect = PxRect::new(10, 10, 10 + w, 10 + h);
@@ -2262,8 +2265,7 @@ mod platform {
                 disk_percent: Some(9.0),
             };
             let rows = build_rows(&sample, &TaskbarMetrics::default());
-            let space_width = renderer.space_width();
-            let layout = layout_fixed_rows(&rows, |text| renderer.measure_text(text), space_width);
+            let layout = layout_fixed_rows(&rows, |text| renderer.measure_text(text), 96);
             assert!(layout.width > 40);
             let metrics = pill_metrics(96, renderer.row_height());
             let (w, h) = pill_size(&layout, &metrics);
@@ -2486,15 +2488,15 @@ mod tests {
             disk_percent: Some(0.0),
         };
         let high = TaskbarSample {
-            up_bytes_per_sec: 120.0 * 1024.0,
+            up_bytes_per_sec: 7.35 * 1024.0,
             down_bytes_per_sec: 2.5 * 1024.0 * 1024.0,
             cpu_percent: 100.0,
             mem_percent: 7.0,
             gpu_percent: Some(99.0),
             disk_percent: Some(45.0),
         };
-        let a = layout_fixed_rows(&build_rows(&low, &TaskbarMetrics::default()), measure, 6);
-        let b = layout_fixed_rows(&build_rows(&high, &TaskbarMetrics::default()), measure, 6);
+        let a = layout_fixed_rows(&build_rows(&low, &TaskbarMetrics::default()), measure, 96);
+        let b = layout_fixed_rows(&build_rows(&high, &TaskbarMetrics::default()), measure, 96);
         assert_eq!(a.width, b.width, "overlay width must not change with numbers");
         assert_eq!(a.rows.len(), 2);
         assert_eq!(b.rows.len(), 2);
@@ -2502,14 +2504,17 @@ mod tests {
             for (cell_a, cell_b) in row_a.runs.iter().zip(row_b.runs.iter()) {
                 let kind = classify_cell(&cell_a.text);
                 match kind {
-                    FixedCellKind::Rate | FixedCellKind::Value => {
+                    FixedCellKind::Rate => {
                         assert_eq!(
                             cell_a.x + cell_a.width,
                             cell_b.x + cell_b.width,
-                            "numeric right edge must stay anchored for {} / {}",
+                            "rate right edge must stay anchored for {} / {}",
                             cell_a.text,
                             cell_b.text
                         );
+                    }
+                    FixedCellKind::Value => {
+                        assert_eq!(cell_a.x, cell_b.x, "values stay left-anchored in their fixed slot");
                     }
                     FixedCellKind::Arrow | FixedCellKind::Label => {
                         assert_eq!(cell_a.x, cell_b.x, "labels and arrows must not shift");
@@ -2536,7 +2541,7 @@ mod tests {
         let layout = layout_fixed_rows(
             &build_rows(&full_sample(), &metrics),
             measure,
-            6,
+            96,
         );
         assert_eq!(layout.rows.len(), 2);
         assert_eq!(layout.rows[0].runs[0].x, layout.rows[1].runs[0].x);
