@@ -1,6 +1,6 @@
 [package]
 name = "pc-cleaner"
-version = "0.6.3"
+version = "0.6.4"
 description = "PC Cleaner - System monitor and cleanup utility"
 authors = ["Rasel"]
 license = "MIT"
@@ -14,7 +14,7 @@ crate-type = ["rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
 tauri-plugin-log = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"

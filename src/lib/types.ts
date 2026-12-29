@@ -91,6 +91,8 @@ export interface CleanReport {
 	errors: string[];
 	backupPath: string | null;
 	cancelled: boolean;
+	movedIds: string[];
+	skippedIds: string[];
 }
 
 export interface LeftoverItem {

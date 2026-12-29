@@ -14,7 +14,7 @@ use crate::settings::{sanitize_taskbar_interval_ms, AppSettings, TaskbarMetrics}
 // Configuration & pure metric formatting
 // ---------------------------------------------------------------------------
 
-pub const FONT_SIZE_PX: i32 = 11;
+pub const FONT_SIZE_PX: i32 = 12;
 const FIRST_SAMPLE_DELAY_MS: u64 = 500;
 const VISIBILITY_POLL_MS: u64 = 500;
 
@@ -73,59 +73,45 @@ impl Run {
     }
 }
 
-/// Formats a byte rate as `KB/s`, switching to `MB/s` above 1 MiB/s so the
-/// overlay stays compact.
+/// Formats a byte rate with two decimals (`0.00 KB/s`, `2.50 MB/s`) so the
+/// rate column keeps a stable width.
 pub fn format_rate(bytes_per_sec: f64) -> String {
     let kbps = (bytes_per_sec.max(0.0)) / 1024.0;
     if kbps >= 1024.0 {
-        let mbps = kbps / 1024.0;
-        if mbps >= 100.0 {
-            format!("{:.0} MB/s", mbps)
-        } else {
-            format!("{:.1} MB/s", mbps)
-        }
-    } else if kbps >= 10.0 {
-        format!("{:.0} KB/s", kbps)
+        format!("{:.2} MB/s", kbps / 1024.0)
     } else {
-        format!("{:.1} KB/s", kbps)
+        format!("{:.2} KB/s", kbps)
     }
 }
 
 /// Formats a percentage value; `None` (missing sensor) renders as `--`.
 pub fn format_percent(value: Option<f32>) -> String {
     match value {
-        Some(v) if v.is_finite() => format!("{}%", v.clamp(0.0, 100.0).round() as i32),
+        Some(v) if v.is_finite() => format!("{} %", v.clamp(0.0, 100.0).round() as i32),
         _ => "--".to_string(),
     }
 }
 
-/// Builds the two-row layout as styled runs.
+/// Builds the two-row layout as separate field cells so columns can be
+/// aligned to fixed x positions independent of changing digits.
 ///
-/// Row 1: `↑: <up rate> CPU: <cpu>% GPU: <gpu>%`
-/// Row 2: `↓: <down rate> MEM: <mem>% HDD: <disk>%`
-///
-/// Disabled metrics are skipped; rows that end up empty are omitted.
+/// Row 1: `↑:` `<up rate>` `CPU:` `<cpu>` `GPU:` `<gpu>`
+/// Row 2: `↓:` `<down rate>` `MEM:` `<mem>` `HDD:` `<disk>`
 pub fn build_rows(sample: &TaskbarSample, metrics: &TaskbarMetrics) -> Vec<Vec<Run>> {
     let mut rows = Vec::new();
 
     let mut row1 = Vec::new();
     if metrics.show_network {
-        row1.push(Run::new(
-            format!("↑: {}", format_rate(sample.up_bytes_per_sec)),
-            RunStyle::Accent,
-        ));
+        row1.push(Run::new("↑:".into(), RunStyle::Accent));
+        row1.push(Run::new(format_rate(sample.up_bytes_per_sec), RunStyle::Neutral));
     }
     if metrics.show_cpu {
-        row1.push(Run::new(
-            format!("CPU: {}", format_percent(Some(sample.cpu_percent))),
-            RunStyle::Neutral,
-        ));
+        row1.push(Run::new("CPU:".into(), RunStyle::Neutral));
+        row1.push(Run::new(format_percent(Some(sample.cpu_percent)), RunStyle::Neutral));
     }
     if metrics.show_gpu {
-        row1.push(Run::new(
-            format!("GPU: {}", format_percent(sample.gpu_percent)),
-            RunStyle::Neutral,
-        ));
+        row1.push(Run::new("GPU:".into(), RunStyle::Neutral));
+        row1.push(Run::new(format_percent(sample.gpu_percent), RunStyle::Neutral));
     }
     if !row1.is_empty() {
         rows.push(row1);
@@ -133,22 +119,16 @@ pub fn build_rows(sample: &TaskbarSample, metrics: &TaskbarMetrics) -> Vec<Vec<R
 
     let mut row2 = Vec::new();
     if metrics.show_network {
-        row2.push(Run::new(
-            format!("↓: {}", format_rate(sample.down_bytes_per_sec)),
-            RunStyle::Success,
-        ));
+        row2.push(Run::new("↓:".into(), RunStyle::Success));
+        row2.push(Run::new(format_rate(sample.down_bytes_per_sec), RunStyle::Neutral));
     }
     if metrics.show_mem {
-        row2.push(Run::new(
-            format!("MEM: {}", format_percent(Some(sample.mem_percent))),
-            RunStyle::Neutral,
-        ));
+        row2.push(Run::new("MEM:".into(), RunStyle::Neutral));
+        row2.push(Run::new(format_percent(Some(sample.mem_percent)), RunStyle::Neutral));
     }
     if metrics.show_disk {
-        row2.push(Run::new(
-            format!("HDD: {}", format_percent(sample.disk_percent)),
-            RunStyle::Neutral,
-        ));
+        row2.push(Run::new("HDD:".into(), RunStyle::Neutral));
+        row2.push(Run::new(format_percent(sample.disk_percent), RunStyle::Neutral));
     }
     if !row2.is_empty() {
         rows.push(row2);
@@ -248,6 +228,118 @@ where
     TextLayout {
         rows: out_rows,
         width: max_width,
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FixedCellKind {
+    Arrow,
+    Rate,
+    Label,
+    Value,
+}
+
+fn classify_cell(text: &str) -> FixedCellKind {
+    if text.starts_with('↑') || text.starts_with('↓') {
+        FixedCellKind::Arrow
+    } else if text.contains("KB/s") || text.contains("MB/s") {
+        FixedCellKind::Rate
+    } else if text.ends_with(':') {
+        FixedCellKind::Label
+    } else {
+        FixedCellKind::Value
+    }
+}
+
+/// Lays out the taskbar rows on a fixed column grid. Column widths are sized
+/// to worst-case templates (100 %, wide rates, every label) so changing
+/// numbers never shift columns or change the overlay width. Rate and
+/// percentage values are right-aligned inside their columns.
+pub fn layout_fixed_rows<F>(rows: &[Vec<Run>], mut measure: F, space_width: i32) -> TextLayout
+where
+    F: FnMut(&str) -> i32,
+{
+    let gap = space_width.max(0);
+    let arrow_min = measure("↑:").max(measure("↓:"));
+    let rate_min = measure("999.99 MB/s").max(measure("999.99 KB/s"));
+    let label_min = ["CPU:", "MEM:", "GPU:", "HDD:"]
+        .iter()
+        .map(|label| measure(label))
+        .max()
+        .unwrap_or(0);
+    let value_min = measure("100 %").max(measure("--"));
+
+    let network_present = rows
+        .iter()
+        .flat_map(|row| row.first())
+        .any(|run| matches!(classify_cell(&run.text), FixedCellKind::Arrow));
+    let max_columns = rows.iter().map(|row| row.len()).max().unwrap_or(0);
+    let mut col_widths = vec![0i32; max_columns];
+
+    for runs in rows {
+        for (column, run) in runs.iter().enumerate() {
+            let measured = measure(&run.text).max(0);
+            let min_width = if network_present {
+                match column {
+                    0 => arrow_min,
+                    1 => rate_min,
+                    2 | 4 => label_min,
+                    3 | 5 => value_min,
+                    _ => 0,
+                }
+            } else {
+                match column {
+                    0 | 2 => label_min,
+                    1 | 3 => value_min,
+                    _ => 0,
+                }
+            };
+            if let Some(slot) = col_widths.get_mut(column) {
+                *slot = (*slot).max(measured).max(min_width);
+            }
+        }
+    }
+
+    let mut col_x = Vec::with_capacity(max_columns);
+    let mut cursor = 0i32;
+    for width in &col_widths {
+        col_x.push(cursor);
+        cursor += *width + gap;
+    }
+    let total_width = cursor.saturating_sub(if max_columns > 0 { gap } else { 0 });
+
+    let mut out_rows = Vec::new();
+    for runs in rows {
+        if runs.is_empty() {
+            continue;
+        }
+        let mut placed = Vec::with_capacity(runs.len());
+        for (column, run) in runs.iter().enumerate() {
+            let width = measure(&run.text).max(0);
+            let cell_w = col_widths.get(column).copied().unwrap_or(width);
+            let kind = classify_cell(&run.text);
+            let left = match kind {
+                FixedCellKind::Rate | FixedCellKind::Value => {
+                    col_x.get(column).copied().unwrap_or(0) + (cell_w - width).max(0)
+                }
+                _ => col_x.get(column).copied().unwrap_or(0),
+            };
+            placed.push(PositionedRun {
+                text: run.text.clone(),
+                style: run.style,
+                x: left,
+                width,
+            });
+        }
+        out_rows.push(RowLayout {
+            runs: placed,
+            width: total_width,
+        });
+    }
+
+    TextLayout {
+        rows: out_rows,
+        width: total_width,
     }
 }
 
@@ -596,11 +688,11 @@ mod platform {
     };
     use windows::Win32::Graphics::Gdi::{
         CreateCompatibleDC, CreateDIBSection, CreateFontW, DeleteDC, DeleteObject, DrawTextW,
-        GetMonitorInfoW, GetTextExtentPoint32W, GetTextFaceW, GetTextMetricsW, MonitorFromWindow,
+        GetMonitorInfoW, GetTextExtentPoint32W, GetTextMetricsW, MonitorFromWindow,
         SelectObject, SetBkMode, SetTextColor, ANTIALIASED_QUALITY, BI_RGB, BITMAPINFO,
         BITMAPINFOHEADER, BLENDFUNCTION, CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET, DEFAULT_PITCH,
         DIB_RGB_COLORS, DT_LEFT, DT_NOCLIP, DT_NOPREFIX, DT_SINGLELINE, DT_TOP, FF_SWISS,
-        FW_SEMIBOLD, HBRUSH, HBITMAP, HDC, HFONT, HGDIOBJ, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+        FW_NORMAL, HBRUSH, HBITMAP, HDC, HFONT, HGDIOBJ, MONITORINFO, MONITOR_DEFAULTTONEAREST,
         OUT_DEFAULT_PRECIS, TEXTMETRICW, TRANSPARENT, AC_SRC_ALPHA, AC_SRC_OVER,
     };
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -625,8 +717,8 @@ mod platform {
     };
 
     use super::{
-        build_rows, compute_placement, layout_rows, make_render_key, pill_metrics, pill_size,
-        rounded_rect_coverage, theme_colors, PlaceInput, Placement, PxRect,
+        build_rows, compute_placement, layout_fixed_rows, make_render_key, pill_metrics,
+        pill_size, theme_colors, PlaceInput, Placement, PxRect,
         TaskbarConfig, TaskbarSample, TextLayout, ThemeColors, FONT_SIZE_PX,
         FIRST_SAMPLE_DELAY_MS, VISIBILITY_POLL_MS,
     };
@@ -980,23 +1072,12 @@ mod platform {
                 let pixel_height =
                     (((FONT_SIZE_PX as f64) * dpi as f64 / 96.0).round() as i32).max(8);
                 let height = -pixel_height;
-                let mut font = create_face_font("Segoe UI Variable Text", height);
+                let font = create_face_font("Segoe UI", height);
                 if font.0.is_null() {
                     let _ = DeleteDC(dc_draw);
                     return None;
                 }
-                let mut old_font = SelectObject(dc_draw, HGDIOBJ(font.0));
-                let face = text_face(dc_draw);
-                if !face.starts_with("Segoe UI Variable") {
-                    SelectObject(dc_draw, old_font);
-                    let _ = DeleteObject(HGDIOBJ(font.0));
-                    font = create_face_font("Segoe UI", height);
-                    if font.0.is_null() {
-                        let _ = DeleteDC(dc_draw);
-                        return None;
-                    }
-                    old_font = SelectObject(dc_draw, HGDIOBJ(font.0));
-                }
+                let old_font = SelectObject(dc_draw, HGDIOBJ(font.0));
                 let mut tm = TEXTMETRICW::default();
                 if !GetTextMetricsW(dc_draw, &mut tm).as_bool() {
                     SelectObject(dc_draw, old_font);
@@ -1166,58 +1247,11 @@ mod platform {
                     }
                 }
 
-                // 2. Paint the rounded translucent pill background.
-                let wf = width as f32;
-                let hf = height as f32;
-                let radius = metrics.radius.max(0) as f32;
-                for y in 0..height {
-                    for x in 0..width {
-                        let index = (y * width + x) as usize;
-                        let px = x as f32 + 0.5;
-                        let py = y as f32 + 0.5;
-                        let outer = rounded_rect_coverage(px, py, wf, hf, radius);
-                        if outer <= 0.0 {
-                            *self.out_bits.add(index) = 0;
-                            continue;
-                        }
-                        let inner = if width > 2 && height > 2 {
-                            rounded_rect_coverage(
-                                px - 1.0,
-                                py - 1.0,
-                                wf - 2.0,
-                                hf - 2.0,
-                                (radius - 1.0).max(0.0),
-                            )
-                        } else {
-                            0.0
-                        };
-                        let fill_alpha =
-                            (outer * theme.pill.a as f32).round().clamp(0.0, 255.0) as u32;
-                        let mut pixel = pack_bgra(
-                            premul_channel(theme.pill.b, fill_alpha),
-                            premul_channel(theme.pill.g, fill_alpha),
-                            premul_channel(theme.pill.r, fill_alpha),
-                            fill_alpha,
-                        );
-                        let ring = (outer - inner).max(0.0);
-                        if ring > 0.0 && theme.border.a > 0 {
-                            let border_alpha =
-                                (ring * theme.border.a as f32).round().clamp(0.0, 255.0) as u32;
-                            if border_alpha > 0 {
-                                pixel = composite_over(
-                                    pixel,
-                                    theme.border.r,
-                                    theme.border.g,
-                                    theme.border.b,
-                                    border_alpha,
-                                );
-                            }
-                        }
-                        *self.out_bits.add(index) = pixel;
-                    }
-                }
+                // 2. Keep the background fully transparent — text floats
+                // directly over the taskbar like the classic native meter.
+                write_bytes(self.out_bits, 0, (width as usize) * (height as usize));
 
-                // 3. Composite the antialiased text in its run colour over the pill.
+                // 3. Composite the antialiased text in its run colour.
                 for (row_index, row) in layout.rows.iter().enumerate() {
                     let row_top = metrics.pad_y
                         + row_index as i32
@@ -1322,7 +1356,7 @@ mod platform {
                 0,
                 0,
                 0,
-                FW_SEMIBOLD.0 as i32,
+                FW_NORMAL.0 as i32,
                 0,
                 0,
                 0,
@@ -1334,16 +1368,6 @@ mod platform {
                 PCWSTR::from_raw(wide.as_ptr()),
             )
         }
-    }
-
-    unsafe fn text_face(dc: HDC) -> String {
-        let mut buffer = [0u16; 64];
-        let len = unsafe { GetTextFaceW(dc, Some(&mut buffer[..])) };
-        if len <= 1 {
-            return String::new();
-        }
-        let count = ((len - 1) as usize).min(buffer.len());
-        String::from_utf16_lossy(&buffer[..count])
     }
 
     unsafe fn create_dib(hdc: HDC, w: i32, h: i32) -> Option<(HBITMAP, *mut u32)> {
@@ -1672,7 +1696,7 @@ mod platform {
                 return;
             }
             let space_width = overlay.renderer.space_width();
-            let layout = layout_rows(&rows, |text| overlay.renderer.measure_text(text), space_width);
+            let layout = layout_fixed_rows(&rows, |text| overlay.renderer.measure_text(text), space_width);
             let metrics = pill_metrics(overlay.renderer.dpi, overlay.renderer.row_height());
             let (width, height) = pill_size(&layout, &metrics);
             if width <= 0 || height <= 0 {
@@ -2073,7 +2097,7 @@ mod platform {
                 };
                 let rows = build_rows(&sample, &TaskbarMetrics::default());
                 let space_width = overlay.renderer.space_width();
-                let layout = layout_rows(&rows, |t| overlay.renderer.measure_text(t), space_width);
+                let layout = layout_fixed_rows(&rows, |t| overlay.renderer.measure_text(t), space_width);
                 let metrics = pill_metrics(96, overlay.renderer.row_height());
                 let (w, h) = pill_size(&layout, &metrics);
                 let rect = PxRect::new(10, 10, 10 + w, 10 + h);
@@ -2112,7 +2136,7 @@ mod platform {
             };
             let rows = build_rows(&sample, &TaskbarMetrics::default());
             let space_width = renderer.space_width();
-            let layout = layout_rows(&rows, |text| renderer.measure_text(text), space_width);
+            let layout = layout_fixed_rows(&rows, |text| renderer.measure_text(text), space_width);
             assert!(layout.width > 40);
             let metrics = pill_metrics(96, renderer.row_height());
             let (w, h) = pill_size(&layout, &metrics);
@@ -2135,14 +2159,23 @@ mod platform {
             assert!(covered > 50, "expected GDI text pixels, got {covered}");
             assert!(partial > 0, "expected grayscale antialiased edge pixels");
 
-            // Interior pixels carry pill alpha; corners outside the rounded
-            // rectangle stay fully transparent.
-            let center = unsafe { *out_bits.add(((h / 2) * w + w / 2) as usize) };
-            assert!(center >> 24 > 0);
+            // The background is fully transparent; only text pixels carry alpha.
             let corner = unsafe { *out_bits.add(0) };
             assert_eq!(corner, 0);
+            let mut background_alpha = 0usize;
+            for i in 0..(w * h) as usize {
+                let mask = unsafe { *mask_bits.add(i) };
+                let coverage = (mask & 0xff).max((mask >> 8) & 0xff).max((mask >> 16) & 0xff);
+                if coverage == 0 {
+                    let pixel = unsafe { *out_bits.add(i) };
+                    if pixel != 0 {
+                        background_alpha += 1;
+                    }
+                }
+            }
+            assert_eq!(background_alpha, 0);
 
-            // Full-coverage text pixels are composited over the pill.
+            // Full-coverage text pixels carry strong alpha.
             let mut opaque_text_pixels = 0usize;
             for i in 0..(w * h) as usize {
                 let mask = unsafe { *mask_bits.add(i) };
@@ -2203,22 +2236,22 @@ mod tests {
 
     #[test]
     fn formats_rate_units() {
-        assert_eq!(format_rate(0.0), "0.0 KB/s");
-        assert_eq!(format_rate(512.0), "0.5 KB/s");
-        assert_eq!(format_rate(12.0 * 1024.0), "12 KB/s");
-        assert_eq!(format_rate(100.0 * 1024.0), "100 KB/s");
-        assert_eq!(format_rate(2.5 * 1024.0 * 1024.0), "2.5 MB/s");
-        assert_eq!(format_rate(150.0 * 1024.0 * 1024.0), "150 MB/s");
-        assert_eq!(format_rate(-5.0), "0.0 KB/s");
-        assert_eq!(format_rate(f64::NAN), "0.0 KB/s");
+        assert_eq!(format_rate(0.0), "0.00 KB/s");
+        assert_eq!(format_rate(512.0), "0.50 KB/s");
+        assert_eq!(format_rate(12.0 * 1024.0), "12.00 KB/s");
+        assert_eq!(format_rate(100.0 * 1024.0), "100.00 KB/s");
+        assert_eq!(format_rate(2.5 * 1024.0 * 1024.0), "2.50 MB/s");
+        assert_eq!(format_rate(150.0 * 1024.0 * 1024.0), "150.00 MB/s");
+        assert_eq!(format_rate(-5.0), "0.00 KB/s");
+        assert_eq!(format_rate(f64::NAN), "0.00 KB/s");
     }
 
     #[test]
     fn formats_percent_and_missing_sensor() {
-        assert_eq!(format_percent(Some(42.4)), "42%");
-        assert_eq!(format_percent(Some(61.6)), "62%");
-        assert_eq!(format_percent(Some(-5.0)), "0%");
-        assert_eq!(format_percent(Some(140.0)), "100%");
+        assert_eq!(format_percent(Some(42.4)), "42 %");
+        assert_eq!(format_percent(Some(61.6)), "62 %");
+        assert_eq!(format_percent(Some(-5.0)), "0 %");
+        assert_eq!(format_percent(Some(140.0)), "100 %");
         assert_eq!(format_percent(Some(f32::NAN)), "--");
         assert_eq!(format_percent(None), "--");
     }
@@ -2227,8 +2260,8 @@ mod tests {
     fn formats_default_two_rows() {
         let rows = format_metrics(&full_sample(), &TaskbarMetrics::default());
         assert_eq!(rows.len(), 2);
-        assert_eq!(rows[0], "↑: 12 KB/s CPU: 42% GPU: 7%");
-        assert_eq!(rows[1], "↓: 2.5 MB/s MEM: 62% HDD: 12%");
+        assert_eq!(rows[0], "↑: 12.00 KB/s CPU: 42 % GPU: 7 %");
+        assert_eq!(rows[1], "↓: 2.50 MB/s MEM: 62 % HDD: 12 %");
     }
 
     #[test]
@@ -2237,8 +2270,8 @@ mod tests {
         sample.gpu_percent = None;
         sample.disk_percent = None;
         let rows = format_metrics(&sample, &TaskbarMetrics::default());
-        assert_eq!(rows[0], "↑: 12 KB/s CPU: 42% GPU: --");
-        assert_eq!(rows[1], "↓: 2.5 MB/s MEM: 62% HDD: --");
+        assert_eq!(rows[0], "↑: 12.00 KB/s CPU: 42 % GPU: --");
+        assert_eq!(rows[1], "↓: 2.50 MB/s MEM: 62 % HDD: --");
     }
 
     #[test]
@@ -2252,8 +2285,8 @@ mod tests {
         };
         let rows = format_metrics(&full_sample(), &metrics);
         assert_eq!(rows.len(), 2);
-        assert_eq!(rows[0], "CPU: 42% GPU: 7%");
-        assert_eq!(rows[1], "MEM: 62%");
+        assert_eq!(rows[0], "CPU: 42 % GPU: 7 %");
+        assert_eq!(rows[1], "MEM: 62 %");
 
         let cpu_only = TaskbarMetrics {
             show_network: false,
@@ -2263,7 +2296,7 @@ mod tests {
             show_disk: false,
         };
         let rows = format_metrics(&full_sample(), &cpu_only);
-        assert_eq!(rows, vec!["CPU: 42%".to_string()]);
+        assert_eq!(rows, vec!["CPU: 42 %".to_string()]);
 
         let none = TaskbarMetrics {
             show_network: false,
@@ -2311,6 +2344,75 @@ mod tests {
             .max()
             .unwrap_or(0);
         assert_eq!(layout.width, expected_max);
+    }
+
+    #[test]
+    fn fixed_columns_stay_aligned_and_width_is_constant_when_numbers_change() {
+        let measure = |text: &str| text.chars().count() as i32 * 6;
+        let low = TaskbarSample {
+            up_bytes_per_sec: 0.0,
+            down_bytes_per_sec: 512.0,
+            cpu_percent: 4.0,
+            mem_percent: 84.0,
+            gpu_percent: Some(0.0),
+            disk_percent: Some(0.0),
+        };
+        let high = TaskbarSample {
+            up_bytes_per_sec: 120.0 * 1024.0,
+            down_bytes_per_sec: 2.5 * 1024.0 * 1024.0,
+            cpu_percent: 100.0,
+            mem_percent: 7.0,
+            gpu_percent: Some(99.0),
+            disk_percent: Some(45.0),
+        };
+        let a = layout_fixed_rows(&build_rows(&low, &TaskbarMetrics::default()), measure, 6);
+        let b = layout_fixed_rows(&build_rows(&high, &TaskbarMetrics::default()), measure, 6);
+        assert_eq!(a.width, b.width, "overlay width must not change with numbers");
+        assert_eq!(a.rows.len(), 2);
+        assert_eq!(b.rows.len(), 2);
+        for (row_a, row_b) in a.rows.iter().zip(b.rows.iter()) {
+            for (cell_a, cell_b) in row_a.runs.iter().zip(row_b.runs.iter()) {
+                let kind = classify_cell(&cell_a.text);
+                match kind {
+                    FixedCellKind::Rate | FixedCellKind::Value => {
+                        assert_eq!(
+                            cell_a.x + cell_a.width,
+                            cell_b.x + cell_b.width,
+                            "numeric right edge must stay anchored for {} / {}",
+                            cell_a.text,
+                            cell_b.text
+                        );
+                    }
+                    FixedCellKind::Arrow | FixedCellKind::Label => {
+                        assert_eq!(cell_a.x, cell_b.x, "labels and arrows must not shift");
+                    }
+                }
+            }
+        }
+        assert_eq!(a.rows[0].runs[0].x, 0);
+        assert_eq!(a.rows[1].runs[0].x, 0);
+        assert_eq!(a.rows[0].runs[2].x, a.rows[1].runs[2].x);
+        assert_eq!(a.rows[0].runs[4].x, a.rows[1].runs[4].x);
+    }
+
+    #[test]
+    fn fixed_layout_aligns_columns_without_network() {
+        let measure = |text: &str| text.chars().count() as i32 * 6;
+        let metrics = TaskbarMetrics {
+            show_network: false,
+            show_cpu: true,
+            show_gpu: true,
+            show_mem: true,
+            show_disk: true,
+        };
+        let layout = layout_fixed_rows(
+            &build_rows(&full_sample(), &metrics),
+            measure,
+            6,
+        );
+        assert_eq!(layout.rows.len(), 2);
+        assert_eq!(layout.rows[0].runs[0].x, layout.rows[1].runs[0].x);
+        assert_eq!(layout.rows[0].runs[2].x, layout.rows[1].runs[2].x);
     }
 
     #[test]

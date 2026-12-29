@@ -155,7 +155,7 @@
 		jobs.start(jobId, 'Moving safe junk to Purge Bin');
 		try {
 			const report = await cleanCleanup(items, stats?.isAdmin ?? false, jobId);
-			const cleanedIds = new Set(items.map((i) => i.id));
+			const cleanedIds = new Set(report.movedIds);
 			if (cleanupData) {
 				cleanupData = cleanupData
 					.map((cat) => {
@@ -173,6 +173,9 @@
 				`${formatBytes(report.freedBytes)} freed${report.failedCount ? ` · ${report.failedCount} skipped` : ''}`,
 				{ actionLabel: 'Open Purge Bin', onAction: () => navigate('purgebin') },
 			);
+			if (report.failedCount > 0) {
+				toasts.warning('Some items were skipped', report.errors[0] ?? 'Files in use or access denied.');
+			}
 		} catch (e) {
 			toasts.error('Cleanup failed', String(e));
 		} finally {

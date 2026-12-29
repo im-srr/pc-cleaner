@@ -852,6 +852,7 @@ pub fn delete(items: &[ClutterDeleteItem], progress: &Progress) -> CleanReport {
             Ok(p) => p,
             Err(e) => {
                 report.failed_count += 1;
+                report.skipped_ids.push(item.path.clone());
                 if report.errors.len() < 30 {
                     report.errors.push(format!("{}: {e}", item.path));
                 }
@@ -859,6 +860,7 @@ pub fn delete(items: &[ClutterDeleteItem], progress: &Progress) -> CleanReport {
             }
         };
         if !path.exists() {
+            report.moved_ids.push(item.path.clone());
             continue;
         }
         let is_dir = if item.category == "duplicate" { false } else { item.is_dir };
@@ -866,9 +868,11 @@ pub fn delete(items: &[ClutterDeleteItem], progress: &Progress) -> CleanReport {
             Ok(_) => {
                 report.freed_bytes = report.freed_bytes.saturating_add(item.bytes);
                 report.deleted_count += 1;
+                report.moved_ids.push(item.path.clone());
             }
             Err(e) => {
                 report.failed_count += 1;
+                report.skipped_ids.push(item.path.clone());
                 if report.errors.len() < 30 {
                     report.errors.push(format!("{}: {e}", item.path));
                 }

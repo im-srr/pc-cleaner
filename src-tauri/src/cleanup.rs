@@ -2,6 +2,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use sysinfo::{ProcessesToUpdate, System};
 use walkdir::WalkDir;
 
 use crate::core::paths::{
@@ -96,25 +97,40 @@ fn add_folder_item(
     true
 }
 
+fn running_process_names() -> HashSet<String> {
+    let mut sys = System::new();
+    sys.refresh_processes(ProcessesToUpdate::All, false);
+    sys.processes()
+        .values()
+        .filter_map(|p| p.name().to_str())
+        .map(|name| name.to_ascii_lowercase())
+        .collect()
+}
+
 fn browser_cache_items(progress: &Progress) -> Option<Vec<CleanupItem>> {
     let phase = "Scanning browser caches";
     progress.phase(phase);
     let mut out = Vec::new();
     let local = local_app_data();
     let roaming = std::env::var_os("APPDATA").map(PathBuf::from);
+    let running = running_process_names();
 
     for b in 0..1 {
         if b == 0 {
             if let Some(local) = &local {
                 let chromium = [
-                    ("Chrome", local.join("Google").join("Chrome").join("User Data")),
-                    ("Edge", local.join("Microsoft").join("Edge").join("User Data")),
+                    ("Chrome", "chrome.exe", local.join("Google").join("Chrome").join("User Data")),
+                    ("Edge", "msedge.exe", local.join("Microsoft").join("Edge").join("User Data")),
                     (
                         "Brave",
+                        "brave.exe",
                         local.join("BraveSoftware").join("Brave-Browser").join("User Data"),
                     ),
                 ];
-                for (browser, root) in chromium {
+                for (browser, exe, root) in chromium {
+                    if running.contains(exe) {
+                        continue;
+                    }
                     let Ok(rd) = fs::read_dir(&root) else { continue };
                     for prof in rd.flatten() {
                         let prof_path = prof.path();
@@ -143,35 +159,40 @@ fn browser_cache_items(progress: &Progress) -> Option<Vec<CleanupItem>> {
                     }
                 }
 
-                let opera = local.join("Opera Software").join("Opera Stable").join("Cache");
-                if !add_folder_item(
-                    &mut out,
-                    opera,
-                    "Opera - Cache".into(),
-                    "browsers",
-                    "safe",
-                    false,
-                    progress,
-                    phase,
-                ) {
-                    return None;
+                let opera_proc = running.contains("opera.exe") || running.contains("launcher.exe");
+                if !opera_proc {
+                    let opera = local.join("Opera Software").join("Opera Stable").join("Cache");
+                    if !add_folder_item(
+                        &mut out,
+                        opera,
+                        "Opera - Cache".into(),
+                        "browsers",
+                        "safe",
+                        false,
+                        progress,
+                        phase,
+                    ) {
+                        return None;
+                    }
                 }
 
-                let ff_root = local.join("Mozilla").join("Firefox").join("Profiles");
-                if let Ok(rd) = fs::read_dir(&ff_root) {
-                    for prof in rd.flatten() {
-                        let cache2 = prof.path().join("cache2");
-                        if !add_folder_item(
-                            &mut out,
-                            cache2,
-                            format!("Firefox - {} - cache2", prof.file_name().to_string_lossy()),
-                            "browsers",
-                            "safe",
-                            false,
-                            progress,
-                            phase,
-                        ) {
-                            return None;
+                if !running.contains("firefox.exe") {
+                    let ff_root = local.join("Mozilla").join("Firefox").join("Profiles");
+                    if let Ok(rd) = fs::read_dir(&ff_root) {
+                        for prof in rd.flatten() {
+                            let cache2 = prof.path().join("cache2");
+                            if !add_folder_item(
+                                &mut out,
+                                cache2,
+                                format!("Firefox - {} - cache2", prof.file_name().to_string_lossy()),
+                                "browsers",
+                                "safe",
+                                false,
+                                progress,
+                                phase,
+                            ) {
+                                return None;
+                            }
                         }
                     }
                 }
@@ -180,18 +201,20 @@ fn browser_cache_items(progress: &Progress) -> Option<Vec<CleanupItem>> {
     }
 
     if let Some(roaming) = &roaming {
-        let opera = roaming.join("Opera Software").join("Opera Stable").join("Cache");
-        if !add_folder_item(
-            &mut out,
-            opera,
-            "Opera - Roaming Cache".into(),
-            "browsers",
-            "safe",
-            false,
-            progress,
-            phase,
-        ) {
-            return None;
+        if !running.contains("opera.exe") && !running.contains("launcher.exe") {
+            let opera = roaming.join("Opera Software").join("Opera Stable").join("Cache");
+            if !add_folder_item(
+                &mut out,
+                opera,
+                "Opera - Roaming Cache".into(),
+                "browsers",
+                "safe",
+                false,
+                progress,
+                phase,
+            ) {
+                return None;
+            }
         }
     }
     Some(out)
@@ -489,7 +512,7 @@ pub fn scan(progress: &Progress) -> Vec<CleanupCategory> {
         &mut cats,
         "browsers",
         "Browser Caches",
-        "Cached pages, scripts and images that can be re-downloaded",
+        "Cached pages, scripts and images that can be re-downloaded (close a browser to clean its cache)",
         "globe",
         browsers,
     );
@@ -640,7 +663,7 @@ fn is_allowed_cleanup_target(item: &CleanupItem) -> bool {
         .any(|root| validate_allowed_target(&path, root, false).is_ok())
 }
 
-pub fn clean(items: &[CleanupItem], progress: &Progress) -> CleanReport {
+pub fn clean(items: &[CleanupItem], elevated: bool, progress: &Progress) -> CleanReport {
     set_exclusions_from_settings();
     let mut report = CleanReport::default();
     let mut seen: HashSet<String> = HashSet::new();
@@ -662,14 +685,27 @@ pub fn clean(items: &[CleanupItem], progress: &Progress) -> CleanReport {
         if !seen.insert(item.id.clone()) {
             continue;
         }
+        if item.requires_admin && !elevated {
+            report.failed_count += 1;
+            report.skipped_ids.push(item.id.clone());
+            if report.errors.len() < 30 {
+                report.errors.push(format!(
+                    "Administrator rights required: {}",
+                    item.label
+                ));
+            }
+            continue;
+        }
         if item.kind == "recycle" {
             match empty_recycle_bin() {
                 Ok(()) => {
                     report.freed_bytes = report.freed_bytes.saturating_add(item.bytes);
                     report.deleted_count += 1;
+                    report.moved_ids.push(item.id.clone());
                 }
                 Err(e) => {
                     report.failed_count += 1;
+                    report.skipped_ids.push(item.id.clone());
                     if report.errors.len() < 30 {
                         report.errors.push(format!("Recycle Bin: {e}"));
                     }
@@ -679,6 +715,7 @@ pub fn clean(items: &[CleanupItem], progress: &Progress) -> CleanReport {
         }
         if !is_allowed_cleanup_target(item) {
             report.failed_count += 1;
+            report.skipped_ids.push(item.id.clone());
             if report.errors.len() < 30 {
                 report.errors.push(format!("Refused unsafe path: {}", item.path));
             }
@@ -686,15 +723,18 @@ pub fn clean(items: &[CleanupItem], progress: &Progress) -> CleanReport {
         }
         let path = PathBuf::from(&item.path);
         if !path.exists() {
+            report.moved_ids.push(item.id.clone());
             continue;
         }
         match store.move_in(&path, item.bytes, item.is_dir, &item.category, "cleanup") {
             Ok(_entry) => {
                 report.freed_bytes = report.freed_bytes.saturating_add(item.bytes);
                 report.deleted_count += 1;
+                report.moved_ids.push(item.id.clone());
             }
             Err(e) => {
                 report.failed_count += 1;
+                report.skipped_ids.push(item.id.clone());
                 if report.errors.len() < 30 {
                     report.errors.push(format!("{}: {}", item.path, e));
                 }

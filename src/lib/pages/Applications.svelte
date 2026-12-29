@@ -202,7 +202,7 @@
 		jobs.start(cleanJob, 'Moving leftover folders to Purge Bin');
 		try {
 			const report = await cleanLeftovers(items, cleanJob);
-			const removed = new Set(items.map((i) => i.id));
+			const removed = new Set(report.movedIds);
 			leftovers = leftovers.filter((i) => !removed.has(i.id));
 			selected = new Set();
 			toasts.success(
@@ -210,6 +210,9 @@
 				`${formatBytes(report.freedBytes)} freed${report.failedCount ? ` · ${report.failedCount} failed` : ''}`,
 				{ actionLabel: 'Open Purge Bin', onAction: () => navigate('purgebin') },
 			);
+			if (report.failedCount > 0) {
+				toasts.warning('Some folders were skipped', report.errors[0] ?? 'Folders in use or access denied.');
+			}
 		} catch (e) {
 			toasts.error('Could not clean leftovers', String(e));
 		} finally {

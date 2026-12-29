@@ -136,7 +136,7 @@
 		const items = pending;
 		try {
 			const report = await cleanRegistry(items, isAdmin);
-			const removed = new Set(items.map((i) => i.id));
+			const removed = new Set(report.movedIds);
 			issues = issues.filter((i) => !removed.has(i.id));
 			selected = new Set();
 			if (report.deletedCount > 0) {

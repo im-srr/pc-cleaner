@@ -119,7 +119,7 @@
 		jobs.start(cleanJob, 'Moving items to Purge Bin');
 		try {
 			const report = await cleanCleanup(items, isAdmin, cleanJob);
-			const cleanedIds = new Set(items.map((i) => i.id));
+			const cleanedIds = new Set(report.movedIds);
 			categories = categories
 				.map((cat) => {
 					const remaining = cat.items.filter((i) => !cleanedIds.has(i.id));
@@ -160,7 +160,7 @@
 
 <PageHeader
 	title="Cleanup"
-	subtitle="Temporary files, browser caches and Windows leftovers. Cleaned items move to the Purge Bin first, so they can be restored."
+	subtitle="Temporary files, browser caches and Windows leftovers. Cleaned items move to the Purge Bin first, so they can be restored. Skipped items (in use or needing admin) stay listed with the reason; Windows and apps may recreate small temp/shader caches after cleaning."
 >
 	<Button
 		variant="secondary"

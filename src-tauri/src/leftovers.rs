@@ -630,6 +630,7 @@ pub fn clean(items: &[LeftoverItem], progress: &Progress) -> CleanReport {
         }
         let path = PathBuf::from(&item.path);
         if !path.is_dir() || is_reparse_point(&path) {
+            report.moved_ids.push(item.id.clone());
             continue;
         }
         let parent_ok = path
@@ -644,6 +645,7 @@ pub fn clean(items: &[LeftoverItem], progress: &Progress) -> CleanReport {
                 .unwrap_or(false);
         if !validated {
             report.failed_count += 1;
+            report.skipped_ids.push(item.id.clone());
             if report.errors.len() < 30 {
                 report.errors.push(format!("Refused unsafe path: {}", item.path));
             }
@@ -653,9 +655,11 @@ pub fn clean(items: &[LeftoverItem], progress: &Progress) -> CleanReport {
             Ok(_) => {
                 report.freed_bytes = report.freed_bytes.saturating_add(item.bytes);
                 report.deleted_count += 1;
+                report.moved_ids.push(item.id.clone());
             }
             Err(e) => {
                 report.failed_count += 1;
+                report.skipped_ids.push(item.id.clone());
                 if report.errors.len() < 30 {
                     report.errors.push(format!("{}: {}", item.path, e));
                 }

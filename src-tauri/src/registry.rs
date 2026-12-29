@@ -363,7 +363,7 @@ fn is_valid_cleanup_key(hive_name: &str, key_path: &str, value_name: Option<&str
     })
 }
 
-pub fn clean(items: &[RegistryIssue]) -> CleanReport {
+pub fn clean(items: &[RegistryIssue], elevated: bool) -> CleanReport {
     let mut report = CleanReport::default();
 
     let mut backup: Option<(PathBuf, BackupManifest)> = None;
@@ -371,8 +371,20 @@ pub fn clean(items: &[RegistryIssue]) -> CleanReport {
     let mut any_backup = false;
 
     for item in items {
+        if item.requires_admin && !elevated {
+            report.failed_count += 1;
+            report.skipped_ids.push(item.id.clone());
+            if report.errors.len() < 30 {
+                report.errors.push(format!(
+                    "Administrator rights required: {}",
+                    item.label
+                ));
+            }
+            continue;
+        }
         if !is_valid_cleanup_key(&item.hive, &item.key_path, item.value_name.as_deref()) {
             report.failed_count += 1;
+            report.skipped_ids.push(item.id.clone());
             if report.errors.len() < 30 {
                 report.errors.push(format!("Rejected unsafe registry key: {}", item.key_path));
             }
@@ -395,6 +407,7 @@ pub fn clean(items: &[RegistryIssue]) -> CleanReport {
                     Ok(pair) => backup = Some(pair),
                     Err(e) => {
                         report.failed_count += 1;
+                        report.skipped_ids.push(item.id.clone());
                         if report.errors.len() < 30 {
                             report.errors.push(format!("Could not create backup folder: {e}"));
                         }
@@ -413,6 +426,7 @@ pub fn clean(items: &[RegistryIssue]) -> CleanReport {
                 }
                 Err(e) => {
                     report.failed_count += 1;
+                    report.skipped_ids.push(item.id.clone());
                     if report.errors.len() < 30 {
                         report.errors.push(format!(
                             "Backup failed for {backup_target}; skipping its fix ({e})"
@@ -442,9 +456,13 @@ pub fn clean(items: &[RegistryIssue]) -> CleanReport {
         };
 
         match result {
-            Ok(()) => report.deleted_count += 1,
+            Ok(()) => {
+                report.deleted_count += 1;
+                report.moved_ids.push(item.id.clone());
+            }
             Err(e) => {
                 report.failed_count += 1;
+                report.skipped_ids.push(item.id.clone());
                 if report.errors.len() < 30 {
                     report.errors.push(format!("{}: {}", item.label, e));
                 }

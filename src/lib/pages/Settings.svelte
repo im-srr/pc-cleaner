@@ -436,7 +436,9 @@
 				<h2>Taskbar monitor</h2>
 				<p>
 					A lightweight native overlay docked to the taskbar, drawn by the Rust backend — not a second WebView
-					and no helper processes. It shows upload/download rate, CPU, GPU, memory and disk at a glance.
+					and no helper processes. It shows upload/download rate, CPU, GPU, memory and disk in fixed columns
+					with transparent background and no shifting as numbers change; it keeps running in the system tray
+					after you close the main window.
 				</p>
 			</div>
 			{#if settings.value.taskbarEnabled}
@@ -449,8 +451,9 @@
 			<div class="label">
 				<span>Show taskbar monitor</span>
 				<span class="hint">
-					Off by default. Docks in the free space beside the system tray, or floats just above the taskbar when
-					the tray area cannot be resolved (some Windows 11 layouts).
+					Off by default. Transparent, fixed-column native text docked beside the system tray. When enabled,
+					closing the main window minimizes PC Cleaner to the tray and keeps the monitor running in the
+					background — right-click the tray icon and choose Quit to stop it completely.
 				</span>
 			</div>
 			<Toggle

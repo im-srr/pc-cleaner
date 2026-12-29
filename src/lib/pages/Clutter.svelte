@@ -189,7 +189,7 @@
 				chosen.map((i) => ({ path: i.path, isDir: i.isDir, bytes: i.bytes, category: i.category })),
 				cleanJob,
 			);
-			const removed = new Set(chosen.map((i) => i.id));
+			const removed = new Set(report.movedIds);
 			items = items.filter((i) => !removed.has(i.id));
 			selected = new Set();
 			toasts.success(
@@ -267,12 +267,7 @@
 				})),
 				cleanJob,
 			);
-			const failedPaths = new Set<string>();
-			for (const error of report.errors) {
-				const sep = error.indexOf(': ');
-				if (sep > 0) failedPaths.add(error.slice(0, sep));
-			}
-			const removed = new Set(chosen.map((f) => f.path).filter((p) => !failedPaths.has(p)));
+			const removed = new Set(report.movedIds);
 			dupGroups = dupGroups
 				.map((group) => {
 					const files = group.files.filter((f) => !removed.has(f.path));

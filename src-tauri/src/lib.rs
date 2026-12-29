@@ -1,3 +1,5 @@
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, State};
 
 mod activity;
@@ -95,19 +97,12 @@ async fn clean_cleanup(
 ) -> Result<CleanReport, String> {
     let _ = is_admin;
     let elevated = admin::is_elevated();
-    for item in &items {
-        if item.requires_admin && !elevated {
-            return Err(format!(
-                "Administrator rights required to clean: {}",
-                item.label
-            ));
-        }
-    }
     let cancel = state.jobs.register(&job_id);
     let progress = Progress::new(app, job_id.clone(), cancel);
-    let report = tauri::async_runtime::spawn_blocking(move || cleanup::clean(&items, &progress))
-        .await
-        .map_err(|e| format!("Clean failed: {e}"))?;
+    let report =
+        tauri::async_runtime::spawn_blocking(move || cleanup::clean(&items, elevated, &progress))
+            .await
+            .map_err(|e| format!("Clean failed: {e}"))?;
     finish_job(&state, &job_id);
     log_clean(
         "cleanup",
@@ -193,16 +188,8 @@ async fn clean_registry(
 ) -> Result<CleanReport, String> {
     let _ = is_admin;
     let elevated = admin::is_elevated();
-    for item in &items {
-        if item.requires_admin && !elevated {
-            return Err(format!(
-                "Administrator rights required to fix: {}",
-                item.label
-            ));
-        }
-    }
     let report =
-        tauri::async_runtime::spawn_blocking(move || registry::clean(&items))
+        tauri::async_runtime::spawn_blocking(move || registry::clean(&items, elevated))
             .await
             .map_err(|e| format!("Clean failed: {e}"))?;
     let _ = state;
@@ -615,6 +602,53 @@ fn restore_registry_backup(id: String) -> Result<(), String> {
     Ok(())
 }
 
+fn show_main_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+}
+
+fn setup_tray(app: &mut tauri::App) -> tauri::Result<()> {
+    let open = MenuItem::with_id(app, "open", "Open PC Cleaner", true, None::<&str>)?;
+    let quit = MenuItem::with_id(
+        app,
+        "quit",
+        "Quit (stops taskbar monitor)",
+        true,
+        None::<&str>,
+    )?;
+    let menu = Menu::with_items(app, &[&open, &quit])?;
+    let mut builder = TrayIconBuilder::with_id("pc-cleaner-tray")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .tooltip("PC Cleaner - taskbar monitor keeps running in the background; right-click to quit")
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "open" => show_main_window(app),
+            "quit" => {
+                app.state::<AppState>().taskbar.stop();
+                app.exit(0);
+            }
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                show_main_window(tray.app_handle());
+            }
+        });
+    if let Some(icon) = app.default_window_icon() {
+        builder = builder.icon(icon.clone());
+    }
+    builder.build(app)?;
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
@@ -687,6 +721,18 @@ pub fn run() {
             // Starts the optional taskbar overlay when it is enabled in the
             // stored settings; otherwise the taskbar worker stays idle.
             state.taskbar.configure(&settings);
+            setup_tray(app)?;
+            if let Some(window) = app.get_webview_window("main") {
+                let handle = window.clone();
+                window.on_window_event(move |event| {
+                    if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                        if settings::load().taskbar_enabled {
+                            api.prevent_close();
+                            let _ = handle.hide();
+                        }
+                    }
+                });
+            }
             Ok(())
         })
         .build(tauri::generate_context!())

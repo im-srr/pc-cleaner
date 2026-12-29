@@ -120,6 +120,8 @@ pub struct CleanReport {
     pub errors: Vec<String>,
     pub backup_path: Option<String>,
     pub cancelled: bool,
+    pub moved_ids: Vec<String>,
+    pub skipped_ids: Vec<String>,
 }
 
 #[derive(Serialize, Clone, Debug)]
