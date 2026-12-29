@@ -362,7 +362,7 @@ pub struct PillMetrics {
 pub fn pill_metrics(dpi: u32, row_height: i32) -> PillMetrics {
     let scale = (dpi as f32 / 96.0).max(1.0);
     PillMetrics {
-        pad_x: ((4.0 * scale).round() as i32).max(2),
+        pad_x: ((1.0 * scale).round() as i32).max(1),
         pad_y: ((2.0 * scale).round() as i32).max(1),
         row_gap: ((2.0 * scale).round() as i32).max(0),
         row_height: row_height.max(1),
@@ -2189,7 +2189,7 @@ mod platform {
         let auto_hide = unsafe { taskbar_auto_hide() };
         let scale = (dpi as f32 / 96.0).max(1.0);
         let margin = ((2.0 * scale).round() as i32).max(1);
-        let gap = ((1.0 * scale).round() as i32).max(0);
+        let gap = ((0.0 * scale).round() as i32).max(0);
         compute_placement(&PlaceInput {
             taskbar: taskbar_rect,
             tray,
@@ -2582,13 +2582,13 @@ mod tests {
     #[test]
     fn pill_metrics_scale_with_dpi() {
         let at_96 = pill_metrics(96, 14);
-        assert_eq!(at_96.pad_x, 4);
+        assert_eq!(at_96.pad_x, 1);
         assert_eq!(at_96.pad_y, 2);
         assert_eq!(at_96.row_gap, 2);
         assert_eq!(at_96.radius, 7);
         assert_eq!(at_96.row_height, 14);
         let at_192 = pill_metrics(192, 28);
-        assert_eq!(at_192.pad_x, 8);
+        assert_eq!(at_192.pad_x, 2);
         assert_eq!(at_192.pad_y, 4);
         assert_eq!(at_192.row_gap, 4);
         assert_eq!(at_192.radius, 14);
