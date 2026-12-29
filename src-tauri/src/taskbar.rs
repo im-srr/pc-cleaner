@@ -102,7 +102,7 @@ pub fn build_rows(sample: &TaskbarSample, metrics: &TaskbarMetrics) -> Vec<Vec<R
 
     let mut row1 = Vec::new();
     if metrics.show_network {
-        row1.push(Run::new("↑:".into(), RunStyle::Neutral));
+        row1.push(Run::new("↑:".into(), RunStyle::Accent));
         row1.push(Run::new(format_rate(sample.up_bytes_per_sec), RunStyle::Neutral));
     }
     if metrics.show_cpu {
@@ -119,7 +119,7 @@ pub fn build_rows(sample: &TaskbarSample, metrics: &TaskbarMetrics) -> Vec<Vec<R
 
     let mut row2 = Vec::new();
     if metrics.show_network {
-        row2.push(Run::new("↓:".into(), RunStyle::Neutral));
+        row2.push(Run::new("↓:".into(), RunStyle::Success));
         row2.push(Run::new(format_rate(sample.down_bytes_per_sec), RunStyle::Neutral));
     }
     if metrics.show_mem {
@@ -688,14 +688,21 @@ mod platform {
     use windows::Win32::Foundation::{
         COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, TRUE, WPARAM,
     };
+    use windows::Win32::Graphics::GdiPlus::{
+        GdipCreateFont, GdipCreateFontFamilyFromName, GdipCreateFromHDC, GdipCreateSolidFill,
+        GdipCreateStringFormat, GdipDeleteBrush, GdipDeleteFont, GdipDeleteFontFamily,
+        GdipDeleteGraphics, GdipDeleteStringFormat, GdipDrawString, GdipGetFontHeight,
+        GdipMeasureString, GdipSetStringFormatFlags, GdipSetTextContrast, GdipSetTextRenderingHint,
+        GdiplusStartup, GdiplusStartupInput, GdiplusStartupOutput, GpBrush, GpFont, GpFontFamily,
+        GpGraphics, GpSolidFill, GpStringFormat, RectF, FontStyleRegular,
+        StringFormatFlagsMeasureTrailingSpaces, StringFormatFlagsNoClip, StringFormatFlagsNoWrap,
+        TextRenderingHintAntiAliasGridFit, UnitPixel,
+    };
     use windows::Win32::Graphics::Gdi::{
-        CreateCompatibleDC, CreateDIBSection, CreateFontW, DeleteDC, DeleteObject, DrawTextW,
-        GetMonitorInfoW, GetTextExtentPoint32W, GetTextMetricsW, MonitorFromWindow,
-        SelectObject, SetBkMode, SetTextColor, ANTIALIASED_QUALITY, BI_RGB, BITMAPINFO,
-        BITMAPINFOHEADER, BLENDFUNCTION, CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET, DEFAULT_PITCH,
-        DIB_RGB_COLORS, DT_LEFT, DT_NOCLIP, DT_NOPREFIX, DT_SINGLELINE, DT_TOP, FF_SWISS,
-        FW_NORMAL, HBRUSH, HBITMAP, HDC, HFONT, HGDIOBJ, MONITORINFO, MONITOR_DEFAULTTONEAREST,
-        OUT_DEFAULT_PRECIS, TEXTMETRICW, TRANSPARENT, AC_SRC_ALPHA, AC_SRC_OVER,
+        CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GetMonitorInfoW,
+        MonitorFromWindow, SelectObject, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION,
+        DIB_RGB_COLORS, HBRUSH, HBITMAP, HDC, HGDIOBJ, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+        AC_SRC_ALPHA, AC_SRC_OVER,
     };
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::System::Threading::GetCurrentThreadId;
@@ -703,19 +710,22 @@ mod platform {
     use windows::Win32::UI::Shell::{
         SHAppBarMessage, ABS_AUTOHIDE, ABM_GETSTATE, APPBARDATA,
     };
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_RBUTTON};
     use windows::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, EnumChildWindows,
-        FindWindowExW, FindWindowW, GetClassNameW, GetForegroundWindow, GetSystemMetrics,
-        GetWindowLongPtrW, GetWindowRect, IsIconic, IsWindowVisible, MsgWaitForMultipleObjectsEx,
-        PeekMessageW, PostThreadMessageW, RegisterClassW, RegisterWindowMessageW,
-        SetWindowLongPtrW, SetWindowPos, ShowWindow, TranslateMessage, UpdateLayeredWindow,
-        HICON, HCURSOR, HWND_TOPMOST, MA_NOACTIVATE, MSG, MSG_WAIT_FOR_MULTIPLE_OBJECTS_EX_FLAGS,
-        PM_NOREMOVE, PM_REMOVE, QS_ALLINPUT, SM_CXSCREEN, SM_CYSCREEN, SWP_FRAMECHANGED,
-        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE, SW_SHOWNOACTIVATE,
-        ULW_ALPHA, WM_APP, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_ERASEBKGND, WM_MOUSEACTIVATE,
-        WM_NCHITTEST, WM_PAINT, WM_SETTINGCHANGE, WNDCLASSW, WNDCLASS_STYLES, WS_EX_LAYERED,
-        WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
-        GWLP_USERDATA, GWL_EXSTYLE, HTTRANSPARENT, WM_THEMECHANGED,
+        AppendMenuW, CreateWindowExW, CreatePopupMenu, DefWindowProcW, DestroyMenu, DestroyWindow,
+        DispatchMessageW, EnumChildWindows, FindWindowExW, FindWindowW, GetClassNameW,
+        GetCursorPos, GetForegroundWindow, GetSystemMetrics, GetWindowLongPtrW, GetWindowRect,
+        IsIconic, IsWindowVisible, MsgWaitForMultipleObjectsEx, PeekMessageW, PostMessageW,
+        PostThreadMessageW, RegisterClassW, RegisterWindowMessageW, SetForegroundWindow,
+        SetWindowLongPtrW, SetWindowPos, ShowWindow, TrackPopupMenu, TranslateMessage,
+        UpdateLayeredWindow, HICON, HCURSOR, HWND_TOPMOST, MA_NOACTIVATE, MF_STRING, MSG,
+        MSG_WAIT_FOR_MULTIPLE_OBJECTS_EX_FLAGS, PM_NOREMOVE, PM_REMOVE, QS_ALLINPUT, SM_CXSCREEN,
+        SM_CYSCREEN, SWP_NOACTIVATE, SW_HIDE, SW_SHOWNOACTIVATE, TRACK_POPUP_MENU_FLAGS,
+        TPM_LEFTALIGN, TPM_RETURNCMD, TPM_RIGHTBUTTON, TPM_TOPALIGN, ULW_ALPHA, WM_APP,
+        WM_DISPLAYCHANGE, WM_DPICHANGED, WM_ERASEBKGND, WM_MOUSEACTIVATE, WM_NCHITTEST, WM_PAINT,
+        WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SETTINGCHANGE, WM_THEMECHANGED, WNDCLASSW,
+        WNDCLASS_STYLES, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+        WS_POPUP, GWLP_USERDATA, GWL_EXSTYLE, HTCLIENT, HTTRANSPARENT,
     };
 
     use super::{
@@ -887,6 +897,38 @@ mod platform {
         });
     }
 
+    unsafe fn show_overlay_menu(hwnd: HWND) {
+        let menu = match unsafe { CreatePopupMenu() } {
+            Ok(menu) => menu,
+            Err(_) => return,
+        };
+        let items = [
+            (1usize, "Check for updates"),
+            (2usize, "Help"),
+            (3usize, "About"),
+            (4usize, "Exit"),
+        ];
+        for (id, label) in items {
+            let text = wide(label);
+            let _ = unsafe {
+                AppendMenuW(menu, MF_STRING, id, PCWSTR::from_raw(text.as_ptr()))
+            };
+        }
+        let mut cursor = POINT::default();
+        let _ = unsafe { GetCursorPos(&mut cursor) };
+        let _ = unsafe { SetForegroundWindow(hwnd) };
+        let flags = TRACK_POPUP_MENU_FLAGS(
+            TPM_RETURNCMD.0 | TPM_RIGHTBUTTON.0 | TPM_LEFTALIGN.0 | TPM_TOPALIGN.0,
+        );
+        let result = unsafe { TrackPopupMenu(menu, flags, cursor.x, cursor.y, Some(0), hwnd, None) };
+        let _ = unsafe { DestroyMenu(menu) };
+        let _ = unsafe { PostMessageW(Some(hwnd), 0, WPARAM(0), LPARAM(0)) };
+        let id = result.0 as usize;
+        if id > 0 {
+            crate::handle_overlay_menu_action(id);
+        }
+    }
+
     unsafe extern "system" fn wnd_proc(
         hwnd: HWND,
         msg: u32,
@@ -899,9 +941,21 @@ mod platform {
             match msg {
                 WM_NCHITTEST => {
                     if ctx.click_through.load(Ordering::Relaxed) {
-                        return LRESULT(HTTRANSPARENT as isize);
+                        // Hover and left-clicks stay click-through, but a right
+                        // click is captured so the overlay can show its menu.
+                        let right_down =
+                            (unsafe { GetAsyncKeyState(VK_RBUTTON.0 as i32) } as u16 & 0x8000) != 0;
+                        if !right_down {
+                            return LRESULT(HTTRANSPARENT as isize);
+                        }
                     }
+                    return LRESULT(HTCLIENT as isize);
                 }
+                WM_RBUTTONUP => {
+                    unsafe { show_overlay_menu(hwnd) };
+                    return LRESULT(0);
+                }
+                WM_RBUTTONDOWN => return LRESULT(0),
                 WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
                 WM_ERASEBKGND | WM_PAINT => return LRESULT(0),
                 WM_DISPLAYCHANGE => {
@@ -954,10 +1008,7 @@ mod platform {
                 ctx.click_through.store(click_through, Ordering::Relaxed);
                 let ctx_ptr: *const WndContext = &*ctx;
 
-                let mut ex_style = WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST;
-                if click_through {
-                    ex_style |= WS_EX_TRANSPARENT;
-                }
+                let ex_style = WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST;
                 let class = wide(WINDOW_CLASS);
                 let title = wide("PC Cleaner Taskbar Monitor");
                 let hwnd = CreateWindowExW(
@@ -1048,8 +1099,11 @@ mod platform {
     struct Renderer {
         dpi: u32,
         dc_draw: HDC,
-        font: HFONT,
-        old_font: HGDIOBJ,
+        graphics: *mut GpGraphics,
+        font: *mut GpFont,
+        font_family: *mut GpFontFamily,
+        format: *mut GpStringFormat,
+        brush: *mut GpSolidFill,
         dc_out: Option<HDC>,
         mask_bitmap: Option<HBITMAP>,
         mask_old: HGDIOBJ,
@@ -1064,39 +1118,111 @@ mod platform {
         space_width: i32,
     }
 
+    static GDIPLUS_TOKEN: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+
     impl Renderer {
         fn new(dpi: u32) -> Option<Self> {
             unsafe {
+                GDIPLUS_TOKEN.get_or_init(|| {
+                    let input = GdiplusStartupInput {
+                        GdiplusVersion: 1,
+                        ..Default::default()
+                    };
+                    let mut token = 0usize;
+                    let mut output = GdiplusStartupOutput::default();
+                    let _ = GdiplusStartup(&mut token, &input, &mut output);
+                    token
+                });
                 let dc_draw = CreateCompatibleDC(None);
                 if dc_draw.0.is_null() {
                     return None;
                 }
-                let pixel_height =
-                    (((FONT_SIZE_PX as f64) * dpi as f64 / 96.0).round() as i32).max(8);
-                let height = -pixel_height;
-                let font = create_face_font("Segoe UI", height);
-                if font.0.is_null() {
+                let mut graphics: *mut GpGraphics = null_mut();
+                if GdipCreateFromHDC(dc_draw, &mut graphics).0 != 0 || graphics.is_null() {
                     let _ = DeleteDC(dc_draw);
                     return None;
                 }
-                let old_font = SelectObject(dc_draw, HGDIOBJ(font.0));
-                let mut tm = TEXTMETRICW::default();
-                if !GetTextMetricsW(dc_draw, &mut tm).as_bool() {
-                    SelectObject(dc_draw, old_font);
-                    let _ = DeleteObject(HGDIOBJ(font.0));
+
+                let mut font_family: *mut GpFontFamily = null_mut();
+                for face in ["Segoe UI", "Tahoma", "Arial"] {
+                    let wide_face = wide(face);
+                    if GdipCreateFontFamilyFromName(
+                        PCWSTR::from_raw(wide_face.as_ptr()),
+                        null_mut(),
+                        &mut font_family,
+                    )
+                    .0 == 0
+                        && !font_family.is_null()
+                    {
+                        break;
+                    }
+                }
+                if font_family.is_null() {
+                    let _ = GdipDeleteGraphics(graphics);
                     let _ = DeleteDC(dc_draw);
                     return None;
                 }
-                let row_height = if tm.tmHeight > 0 {
-                    tm.tmHeight
+
+                let pixel_size =
+                    (((FONT_SIZE_PX as f64) * dpi as f64 / 96.0).round() as f32).max(8.0);
+                let mut font: *mut GpFont = null_mut();
+                if GdipCreateFont(
+                    font_family,
+                    pixel_size,
+                    FontStyleRegular.0,
+                    UnitPixel,
+                    &mut font,
+                )
+                .0 != 0
+                    || font.is_null()
+                {
+                    let _ = GdipDeleteFontFamily(font_family);
+                    let _ = GdipDeleteGraphics(graphics);
+                    let _ = DeleteDC(dc_draw);
+                    return None;
+                }
+
+                let mut format: *mut GpStringFormat = null_mut();
+                if GdipCreateStringFormat(0, 0, &mut format).0 != 0 || format.is_null() {
+                    let _ = GdipDeleteFont(font);
+                    let _ = GdipDeleteFontFamily(font_family);
+                    let _ = GdipDeleteGraphics(graphics);
+                    let _ = DeleteDC(dc_draw);
+                    return None;
+                }
+                let _ = GdipSetStringFormatFlags(
+                    format,
+                    StringFormatFlagsNoWrap.0
+                        | StringFormatFlagsNoClip.0
+                        | StringFormatFlagsMeasureTrailingSpaces.0,
+                );
+
+                let mut brush: *mut GpSolidFill = null_mut();
+                if GdipCreateSolidFill(0xFFFF_FFFF, &mut brush).0 != 0 || brush.is_null() {
+                    let _ = GdipDeleteStringFormat(format);
+                    let _ = GdipDeleteFont(font);
+                    let _ = GdipDeleteFontFamily(font_family);
+                    let _ = GdipDeleteGraphics(graphics);
+                    let _ = DeleteDC(dc_draw);
+                    return None;
+                }
+
+                let mut measured_height = 0.0f32;
+                let _ = GdipGetFontHeight(font, graphics, &mut measured_height);
+                let row_height = if measured_height > 0.0 {
+                    measured_height.ceil() as i32
                 } else {
-                    pixel_height + 3
+                    pixel_size.ceil() as i32 + 3
                 };
+
                 let mut renderer = Renderer {
                     dpi,
                     dc_draw,
+                    graphics,
                     font,
-                    old_font,
+                    font_family,
+                    format,
+                    brush,
                     dc_out: None,
                     mask_bitmap: None,
                     mask_old: HGDIOBJ::default(),
@@ -1138,9 +1264,30 @@ mod platform {
 
         unsafe fn measure_uncached(&self, text: &str) -> i32 {
             let wide: Vec<u16> = text.encode_utf16().collect();
-            let mut size = SIZE::default();
-            if unsafe { GetTextExtentPoint32W(self.dc_draw, &wide, &mut size) }.as_bool() {
-                size.cx.max(0)
+            let layout = RectF {
+                X: 0.0,
+                Y: 0.0,
+                Width: 100_000.0,
+                Height: 1_000.0,
+            };
+            let mut bounds = RectF::default();
+            let mut fitted = 0i32;
+            let mut lines = 0i32;
+            let status = unsafe {
+                GdipMeasureString(
+                    self.graphics,
+                    PCWSTR::from_raw(wide.as_ptr()),
+                    wide.len() as i32,
+                    self.font,
+                    &layout,
+                    self.format,
+                    &mut bounds,
+                    &mut fitted,
+                    &mut lines,
+                )
+            };
+            if status.0 == 0 {
+                bounds.Width.ceil().max(0.0) as i32
             } else {
                 0
             }
@@ -1221,11 +1368,14 @@ mod platform {
                 return false;
             }
             unsafe {
-                // 1. Render the text mask (white on black) with GDI grayscale AA.
+                // 1. Render the crisp grid-fitted text mask (white on black) with GDI+.
                 write_bytes(self.mask_bits, 0, (width as usize) * (height as usize));
-                SetBkMode(self.dc_draw, TRANSPARENT);
-                SetTextColor(self.dc_draw, COLORREF(0x00FF_FFFF));
-                let flags = DT_LEFT | DT_TOP | DT_SINGLELINE | DT_NOPREFIX | DT_NOCLIP;
+                let mut graphics: *mut GpGraphics = null_mut();
+                if GdipCreateFromHDC(self.dc_draw, &mut graphics).0 != 0 || graphics.is_null() {
+                    return false;
+                }
+                let _ = GdipSetTextRenderingHint(graphics, TextRenderingHintAntiAliasGridFit);
+                let _ = GdipSetTextContrast(graphics, 4);
                 for (row_index, row) in layout.rows.iter().enumerate() {
                     let row_top = metrics.pad_y
                         + row_index as i32
@@ -1235,23 +1385,33 @@ mod platform {
                         if run.text.is_empty() {
                             continue;
                         }
-                        let mut text: Vec<u16> = run.text.encode_utf16().collect();
-                        let mut draw_rect = RECT {
-                            left,
-                            top: row_top,
-                            right: (left + run.width + 8).min(width),
-                            bottom: (row_top + metrics.row_height + 4).min(height),
+                        let wide_text: Vec<u16> = run.text.encode_utf16().collect();
+                        let draw_rect = RectF {
+                            X: left as f32,
+                            Y: row_top as f32,
+                            Width: (width - left).max(1) as f32,
+                            Height: (height - row_top).max(1) as f32,
                         };
-                        if draw_rect.right <= draw_rect.left {
-                            draw_rect.right = width;
-                        }
-                        DrawTextW(self.dc_draw, &mut text, &mut draw_rect, flags);
+                        let _ = GdipDrawString(
+                            graphics,
+                            PCWSTR::from_raw(wide_text.as_ptr()),
+                            wide_text.len() as i32,
+                            self.font,
+                            &draw_rect,
+                            self.format,
+                            self.brush as *const GpBrush,
+                        );
                     }
                 }
+                let _ = GdipDeleteGraphics(graphics);
 
-                // 2. Keep the background fully transparent — text floats
-                // directly over the taskbar like the classic native meter.
-                write_bytes(self.out_bits, 0, (width as usize) * (height as usize));
+                // 2. Keep the background visually transparent, but with a
+                // 1/255 alpha so the whole panel is hit-testable for its
+                // right-click menu (WM_NCHITTEST still passes hover and
+                // left-clicks through to the taskbar when click-through is on).
+                for i in 0..(width as usize) * (height as usize) {
+                    *self.out_bits.add(i) = 0x0100_0000;
+                }
 
                 // 3. Composite the antialiased text in its run colour.
                 for (row_index, row) in layout.rows.iter().enumerate() {
@@ -1261,10 +1421,10 @@ mod platform {
                     for run in &row.runs {
                         let color = theme.run_color(run.style);
                         let left = metrics.pad_x + run.x;
-                        let x0 = left.clamp(0, width);
-                        let x1 = (left + run.width + 3).clamp(0, width);
-                        let y0 = row_top.clamp(0, height);
-                        let y1 = (row_top + metrics.row_height + 3).clamp(0, height);
+                        let x0 = (left - 2).clamp(0, width);
+                        let x1 = (left + run.width + 6).clamp(0, width);
+                        let y0 = (row_top - 2).clamp(0, height);
+                        let y1 = (row_top + metrics.row_height + 6).clamp(0, height);
                         for y in y0..y1 {
                             for x in x0..x1 {
                                 let index = (y * width + x) as usize;
@@ -1339,36 +1499,25 @@ mod platform {
         fn drop(&mut self) {
             self.release_dibs();
             unsafe {
-                if !self.font.0.is_null() {
-                    SelectObject(self.dc_draw, self.old_font);
-                    let _ = DeleteObject(HGDIOBJ(self.font.0));
+                if !self.brush.is_null() {
+                    let _ = GdipDeleteBrush(self.brush as *mut GpBrush);
+                }
+                if !self.format.is_null() {
+                    let _ = GdipDeleteStringFormat(self.format);
+                }
+                if !self.font.is_null() {
+                    let _ = GdipDeleteFont(self.font);
+                }
+                if !self.font_family.is_null() {
+                    let _ = GdipDeleteFontFamily(self.font_family);
+                }
+                if !self.graphics.is_null() {
+                    let _ = GdipDeleteGraphics(self.graphics);
                 }
                 if !self.dc_draw.0.is_null() {
                     let _ = DeleteDC(self.dc_draw);
                 }
             }
-        }
-    }
-
-    unsafe fn create_face_font(face: &str, height: i32) -> HFONT {
-        let wide = wide(face);
-        unsafe {
-            CreateFontW(
-                height,
-                0,
-                0,
-                0,
-                FW_NORMAL.0 as i32,
-                0,
-                0,
-                0,
-                DEFAULT_CHARSET,
-                OUT_DEFAULT_PRECIS,
-                CLIP_DEFAULT_PRECIS,
-                ANTIALIASED_QUALITY,
-                (DEFAULT_PITCH.0 | FF_SWISS.0) as u32,
-                PCWSTR::from_raw(wide.as_ptr()),
-            )
         }
     }
 
@@ -1641,25 +1790,6 @@ mod platform {
                     .ctx
                     .click_through
                     .store(click_through, Ordering::Relaxed);
-                unsafe {
-                    let mut style = GetWindowLongPtrW(overlay.hwnd, GWL_EXSTYLE) as u32;
-                    let flag = WS_EX_TRANSPARENT.0;
-                    if click_through {
-                        style |= flag;
-                    } else {
-                        style &= !flag;
-                    }
-                    SetWindowLongPtrW(overlay.hwnd, GWL_EXSTYLE, style as isize);
-                    let _ = SetWindowPos(
-                        overlay.hwnd,
-                        None,
-                        0,
-                        0,
-                        0,
-                        0,
-                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
-                    );
-                }
             }
         }
 
@@ -2085,8 +2215,7 @@ mod platform {
                 let required = WS_EX_LAYERED.0
                     | WS_EX_TOOLWINDOW.0
                     | WS_EX_NOACTIVATE.0
-                    | WS_EX_TOPMOST.0
-                    | WS_EX_TRANSPARENT.0;
+                    | WS_EX_TOPMOST.0;
                 assert_eq!(ex & required, required);
                 assert!(!IsWindowVisible(overlay.hwnd).as_bool());
                 let sample = TaskbarSample {
@@ -2113,10 +2242,6 @@ mod platform {
                     h
                 ));
                 assert!(!overlay.visible);
-                let ex2 = ex & !WS_EX_TRANSPARENT.0;
-                SetWindowLongPtrW(overlay.hwnd, GWL_EXSTYLE, ex2 as isize);
-                let ex3 = GetWindowLongPtrW(overlay.hwnd, GWL_EXSTYLE) as u32;
-                assert_eq!(ex3 & WS_EX_TRANSPARENT.0, 0);
                 SetWindowLongPtrW(overlay.hwnd, GWLP_USERDATA, 0);
                 let _ = DestroyWindow(overlay.hwnd);
             }
@@ -2161,16 +2286,17 @@ mod platform {
             assert!(covered > 50, "expected GDI text pixels, got {covered}");
             assert!(partial > 0, "expected grayscale antialiased edge pixels");
 
-            // The background is fully transparent; only text pixels carry alpha.
+            // The background is visually transparent (alpha 1 only for hit-testing);
+            // only text pixels carry meaningful alpha.
             let corner = unsafe { *out_bits.add(0) };
-            assert_eq!(corner, 0);
+            assert_eq!(corner >> 24, 1);
             let mut background_alpha = 0usize;
             for i in 0..(w * h) as usize {
                 let mask = unsafe { *mask_bits.add(i) };
                 let coverage = (mask & 0xff).max((mask >> 8) & 0xff).max((mask >> 16) & 0xff);
                 if coverage == 0 {
                     let pixel = unsafe { *out_bits.add(i) };
-                    if pixel != 0 {
+                    if pixel >> 24 > 1 {
                         background_alpha += 1;
                     }
                 }
@@ -2312,12 +2438,12 @@ mod tests {
     }
 
     #[test]
-    fn all_text_uses_neutral_color_like_classic_meter() {
+    fn only_network_arrows_use_accent_and_success_colors() {
         let rows = build_rows(&full_sample(), &TaskbarMetrics::default());
-        assert!(rows
-            .iter()
-            .flat_map(|row| row.iter())
-            .all(|run| run.style == RunStyle::Neutral));
+        assert_eq!(rows[0][0].style, RunStyle::Accent);
+        assert_eq!(rows[1][0].style, RunStyle::Success);
+        assert!(rows[0][1..].iter().all(|run| run.style == RunStyle::Neutral));
+        assert!(rows[1][1..].iter().all(|run| run.style == RunStyle::Neutral));
     }
 
     #[test]

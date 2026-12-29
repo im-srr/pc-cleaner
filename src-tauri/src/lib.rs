@@ -602,12 +602,52 @@ fn restore_registry_backup(id: String) -> Result<(), String> {
     Ok(())
 }
 
+static APP_HANDLE: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
+
 fn show_main_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
     }
+}
+
+pub fn handle_menu_action(action: &str) {
+    let Some(app) = APP_HANDLE.get().cloned() else {
+        return;
+    };
+    let action = action.to_string();
+    let app_for_main = app.clone();
+    let _ = app_for_main.run_on_main_thread(move || {
+        match action.as_str() {
+            "update" => {
+                show_main_window(&app);
+                let _ = app.emit("tray://check-updates", ());
+            }
+            "help" => {
+                let _ = admin::shell_open(
+                    "https://github.com/im-srr/pc-cleaner/blob/main/README.md",
+                );
+            }
+            "about" => show_about_dialog(),
+            "quit" => {
+                app.state::<AppState>().taskbar.stop();
+                app.exit(0);
+            }
+            _ => {}
+        }
+    });
+}
+
+pub fn handle_overlay_menu_action(id: usize) {
+    let action = match id {
+        1 => "update",
+        2 => "help",
+        3 => "about",
+        4 => "quit",
+        _ => return,
+    };
+    handle_menu_action(action);
 }
 
 #[cfg(windows)]
@@ -659,17 +699,8 @@ fn setup_tray(app: &mut tauri::App) -> tauri::Result<()> {
         .tooltip("PC Cleaner - taskbar monitor keeps running in the background; right-click for options")
         .on_menu_event(|app, event| match event.id.as_ref() {
             "open" => show_main_window(app),
-            "update" => {
-                show_main_window(app);
-                let _ = app.emit("tray://check-updates", ());
-            }
-            "help" => {
-                let _ = admin::shell_open("https://github.com/im-srr/pc-cleaner/blob/main/README.md");
-            }
-            "about" => show_about_dialog(),
-            "quit" => {
-                app.state::<AppState>().taskbar.stop();
-                app.exit(0);
+            "update" | "help" | "about" | "quit" => {
+                handle_menu_action(event.id.as_ref())
             }
             _ => {}
         })
@@ -759,6 +790,7 @@ pub fn run() {
             let settings = settings::load();
             let state = app.state::<AppState>();
             state.monitor.set_interval_ms(settings.monitor_interval_ms);
+            let _ = APP_HANDLE.set(app.handle().clone());
             // Starts the optional taskbar overlay when it is enabled in the
             // stored settings; otherwise the taskbar worker stays idle.
             state.taskbar.configure(&settings);

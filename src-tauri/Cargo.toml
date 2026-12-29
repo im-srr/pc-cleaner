@@ -1,6 +1,6 @@
 [package]
 name = "pc-cleaner"
-version = "0.6.6"
+version = "0.6.7"
 description = "PC Cleaner - System monitor and cleanup utility"
 authors = ["Rasel"]
 license = "MIT"
@@ -32,7 +32,9 @@ windows = { version = "0.60", features = [
     "Win32_Foundation",
     "Win32_Graphics_Dxgi",
     "Win32_Graphics_Gdi",
+    "Win32_Graphics_GdiPlus",
     "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
     "Win32_System_LibraryLoader",
