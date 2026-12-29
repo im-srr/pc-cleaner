@@ -14,7 +14,7 @@ use crate::settings::{sanitize_taskbar_interval_ms, AppSettings, TaskbarMetrics}
 // Configuration & pure metric formatting
 // ---------------------------------------------------------------------------
 
-pub const FONT_SIZE_PX: i32 = 12;
+pub const FONT_SIZE_PX: i32 = 11;
 const FIRST_SAMPLE_DELAY_MS: u64 = 500;
 const VISIBILITY_POLL_MS: u64 = 500;
 
@@ -102,7 +102,7 @@ pub fn build_rows(sample: &TaskbarSample, metrics: &TaskbarMetrics) -> Vec<Vec<R
 
     let mut row1 = Vec::new();
     if metrics.show_network {
-        row1.push(Run::new("↑:".into(), RunStyle::Accent));
+        row1.push(Run::new("↑:".into(), RunStyle::Neutral));
         row1.push(Run::new(format_rate(sample.up_bytes_per_sec), RunStyle::Neutral));
     }
     if metrics.show_cpu {
@@ -119,7 +119,7 @@ pub fn build_rows(sample: &TaskbarSample, metrics: &TaskbarMetrics) -> Vec<Vec<R
 
     let mut row2 = Vec::new();
     if metrics.show_network {
-        row2.push(Run::new("↓:".into(), RunStyle::Success));
+        row2.push(Run::new("↓:".into(), RunStyle::Neutral));
         row2.push(Run::new(format_rate(sample.down_bytes_per_sec), RunStyle::Neutral));
     }
     if metrics.show_mem {
@@ -259,7 +259,9 @@ pub fn layout_fixed_rows<F>(rows: &[Vec<Run>], mut measure: F, space_width: i32)
 where
     F: FnMut(&str) -> i32,
 {
-    let gap = space_width.max(0);
+    // Clear gaps between every field/column so values stay easy to scan.
+    let gap = ((space_width as f32) * 2.5).round() as i32;
+    let gap = gap.max(5);
     let arrow_min = measure("↑:").max(measure("↓:"));
     let rate_min = measure("999.99 MB/s").max(measure("999.99 KB/s"));
     let label_min = ["CPU:", "MEM:", "GPU:", "HDD:"]
@@ -358,7 +360,7 @@ pub fn pill_metrics(dpi: u32, row_height: i32) -> PillMetrics {
     PillMetrics {
         pad_x: ((7.0 * scale).round() as i32).max(4),
         pad_y: ((2.0 * scale).round() as i32).max(1),
-        row_gap: ((1.0 * scale).round() as i32).max(0),
+        row_gap: ((2.0 * scale).round() as i32).max(0),
         row_height: row_height.max(1),
         radius: ((7.0 * scale).round() as i32).max(2),
     }
@@ -2310,12 +2312,12 @@ mod tests {
     }
 
     #[test]
-    fn arrows_use_accent_and_success_styles() {
+    fn all_text_uses_neutral_color_like_classic_meter() {
         let rows = build_rows(&full_sample(), &TaskbarMetrics::default());
-        assert_eq!(rows[0][0].style, RunStyle::Accent);
-        assert_eq!(rows[1][0].style, RunStyle::Success);
-        assert!(rows[0][1..].iter().all(|run| run.style == RunStyle::Neutral));
-        assert!(rows[1][1..].iter().all(|run| run.style == RunStyle::Neutral));
+        assert!(rows
+            .iter()
+            .flat_map(|row| row.iter())
+            .all(|run| run.style == RunStyle::Neutral));
     }
 
     #[test]
@@ -2451,13 +2453,13 @@ mod tests {
         let at_96 = pill_metrics(96, 14);
         assert_eq!(at_96.pad_x, 7);
         assert_eq!(at_96.pad_y, 2);
-        assert_eq!(at_96.row_gap, 1);
+        assert_eq!(at_96.row_gap, 2);
         assert_eq!(at_96.radius, 7);
         assert_eq!(at_96.row_height, 14);
         let at_192 = pill_metrics(192, 28);
         assert_eq!(at_192.pad_x, 14);
         assert_eq!(at_192.pad_y, 4);
-        assert_eq!(at_192.row_gap, 2);
+        assert_eq!(at_192.row_gap, 4);
         assert_eq!(at_192.radius, 14);
         assert_eq!(at_192.row_height, 28);
     }

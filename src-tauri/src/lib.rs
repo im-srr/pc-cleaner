@@ -1,6 +1,6 @@
-use tauri::menu::{Menu, MenuItem};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 mod activity;
 mod admin;
@@ -610,22 +610,63 @@ fn show_main_window(app: &AppHandle) {
     }
 }
 
+#[cfg(windows)]
+fn show_about_dialog() {
+    use windows::core::PCWSTR;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        MessageBoxW, MB_ICONINFORMATION, MB_OK,
+    };
+    let text = format!(
+        "PC Cleaner v{}\n\nA lightweight native Windows cleanup and monitoring utility for low-end PCs.\n\nBuilt with Tauri, Rust and Svelte.\nGitHub: https://github.com/im-srr/pc-cleaner\n\nMIT License - Copyright (c) Rasel",
+        env!("CARGO_PKG_VERSION")
+    );
+    let title = "About PC Cleaner";
+    let wide_text: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
+    let wide_title: Vec<u16> = title.encode_utf16().chain(std::iter::once(0)).collect();
+    unsafe {
+        let _ = MessageBoxW(
+            None,
+            PCWSTR::from_raw(wide_text.as_ptr()),
+            PCWSTR::from_raw(wide_title.as_ptr()),
+            MB_OK | MB_ICONINFORMATION,
+        );
+    }
+}
+
+#[cfg(not(windows))]
+fn show_about_dialog() {}
+
 fn setup_tray(app: &mut tauri::App) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Open PC Cleaner", true, None::<&str>)?;
+    let update = MenuItem::with_id(app, "update", "Check for updates", true, None::<&str>)?;
+    let help = MenuItem::with_id(app, "help", "Help", true, None::<&str>)?;
+    let about = MenuItem::with_id(app, "about", "About", true, None::<&str>)?;
+    let separator = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(
         app,
         "quit",
-        "Quit (stops taskbar monitor)",
+        "Exit",
         true,
         None::<&str>,
     )?;
-    let menu = Menu::with_items(app, &[&open, &quit])?;
+    let menu = Menu::with_items(
+        app,
+        &[&open, &update, &help, &about, &separator, &quit],
+    )?;
     let mut builder = TrayIconBuilder::with_id("pc-cleaner-tray")
         .menu(&menu)
         .show_menu_on_left_click(false)
-        .tooltip("PC Cleaner - taskbar monitor keeps running in the background; right-click to quit")
+        .tooltip("PC Cleaner - taskbar monitor keeps running in the background; right-click for options")
         .on_menu_event(|app, event| match event.id.as_ref() {
             "open" => show_main_window(app),
+            "update" => {
+                show_main_window(app);
+                let _ = app.emit("tray://check-updates", ());
+            }
+            "help" => {
+                let _ = admin::shell_open("https://github.com/im-srr/pc-cleaner/blob/main/README.md");
+            }
+            "about" => show_about_dialog(),
             "quit" => {
                 app.state::<AppState>().taskbar.stop();
                 app.exit(0);

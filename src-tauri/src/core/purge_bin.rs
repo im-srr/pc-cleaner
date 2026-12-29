@@ -111,7 +111,7 @@ impl PurgeBinStore {
                 };
                 if let Err(e) = removed {
                     let _ = fs::remove_dir_all(&entry_dir);
-                    return Err(format!("Could not finish moving item: {e}"));
+                    return Err(format!("Could not finish moving item: {}", friendly_io_error(&e)));
                 }
             }
         }
@@ -274,6 +274,16 @@ impl PurgeBinStore {
         self.index.entries = keep;
         self.save();
         report
+    }
+}
+
+fn friendly_io_error(err: &std::io::Error) -> String {
+    match err.raw_os_error() {
+        Some(32) | Some(33) => {
+            "file is in use by another process (close the app using it and rescan)".into()
+        }
+        Some(5) => "access denied (run as administrator or close the app using it)".into(),
+        _ => err.to_string(),
     }
 }
 

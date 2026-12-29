@@ -160,7 +160,7 @@
 
 <PageHeader
 	title="Cleanup"
-	subtitle="Temporary files, browser caches and Windows leftovers. Cleaned items move to the Purge Bin first, so they can be restored. Skipped items (in use or needing admin) stay listed with the reason; Windows and apps may recreate small temp/shader caches after cleaning."
+	subtitle="Temporary files, browser caches and Windows leftovers. Cleaned items move to the Purge Bin first, so they can be restored. Temp files locked by running apps are skipped automatically; anything that fails stays listed with the reason. Windows and apps may recreate small temp/shader caches after cleaning."
 >
 	<Button
 		variant="secondary"

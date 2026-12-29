@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
+	import { listen } from '@tauri-apps/api/event';
 	import Icon from './lib/ui/Icon.svelte';
 	import ProgressBar from './lib/ui/ProgressBar.svelte';
 	import ToastStack from './lib/ui/ToastStack.svelte';
@@ -48,6 +49,7 @@
 	let indicatorHeight = $state(40);
 	let isAdmin = $state(false);
 	let ready = $state(false);
+	let autoUpdateCheck = $state(false);
 
 	let activeJob = $derived(Object.values(jobs.active)[0]);
 	let activeJobPct = $derived(
@@ -123,10 +125,20 @@
 		const observer = new ResizeObserver(() => measureIndicator());
 		if (navEl) observer.observe(navEl);
 		window.addEventListener('resize', measureIndicator);
+		let unlistenTray: (() => void) | null = null;
+		listen('tray://check-updates', async () => {
+			activePage = 'settings';
+			await tick();
+			autoUpdateCheck = true;
+		}).then((fn) => {
+			if (disposed) fn();
+			else unlistenTray = fn;
+		});
 		return () => {
 			disposed = true;
 			observer.disconnect();
 			window.removeEventListener('resize', measureIndicator);
+			unlistenTray?.();
 		};
 	});
 </script>
@@ -203,7 +215,14 @@
 						{:else if activePage === 'activity'}
 							<Activity {navigate} />
 						{:else if activePage === 'settings'}
-							<Settings {navigate} onElevate={runElevated} />
+							<Settings
+								{navigate}
+								onElevate={runElevated}
+								{autoUpdateCheck}
+								onAutoCheckHandled={() => {
+									autoUpdateCheck = false;
+								}}
+							/>
 						{/if}
 					</div>
 				{/key}

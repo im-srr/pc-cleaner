@@ -44,7 +44,24 @@
 
 	const LAST_EXPORT_KEY = 'pc-cleaner.lastExportPath';
 
-	let { navigate: _navigate, onElevate }: { navigate: (page: PageId) => void; onElevate: () => void } = $props();
+	let {
+		navigate: _navigate,
+		onElevate,
+		autoUpdateCheck = false,
+		onAutoCheckHandled = () => {},
+	}: {
+		navigate: (page: PageId) => void;
+		onElevate: () => void;
+		autoUpdateCheck?: boolean;
+		onAutoCheckHandled?: () => void;
+	} = $props();
+
+	$effect(() => {
+		if (autoUpdateCheck) {
+			onAutoCheckHandled();
+			checkForUpdates();
+		}
+	});
 
 	let isAdmin = $state(false);
 	let exclusionInput = $state('');

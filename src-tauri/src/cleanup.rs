@@ -97,6 +97,21 @@ fn add_folder_item(
     true
 }
 
+#[cfg(windows)]
+fn is_file_locked(path: &Path) -> bool {
+    use std::os::windows::fs::OpenOptionsExt;
+    const DELETE: u32 = 0x0001_0000;
+    fs::OpenOptions::new()
+        .access_mode(DELETE)
+        .share_mode(0)
+        .open(path)
+        .is_err()
+}
+#[cfg(not(windows))]
+fn is_file_locked(_path: &Path) -> bool {
+    false
+}
+
 fn running_process_names() -> HashSet<String> {
     let mut sys = System::new();
     sys.refresh_processes(ProcessesToUpdate::All, false);
@@ -252,6 +267,11 @@ fn temp_items(progress: &Progress) -> Option<Vec<CleanupItem>> {
                 continue;
             }
             let is_dir = path.is_dir();
+            if !is_dir && is_file_locked(&path) {
+                // Skip temp files held open by running apps (they cannot be
+                // moved/deleted until the owner releases them or exits).
+                continue;
+            }
             let bytes = if is_dir {
                 match dir_stats(&path, progress, phase) {
                     Some((b, _)) => b,
@@ -408,7 +428,7 @@ fn privacy_items(progress: &Progress) -> Option<Vec<CleanupItem>> {
                 progress.emit(phase, i as u64, None, None, Some(&dir.to_string_lossy()));
             }
             let path = entry.path();
-            if !path.is_file() || is_reparse_point(&path) || is_excluded(&path) {
+            if !path.is_file() || is_reparse_point(&path) || is_excluded(&path) || is_file_locked(&path) {
                 continue;
             }
             let bytes = entry.metadata().map(|m| m.len()).unwrap_or(0);
@@ -778,4 +798,28 @@ fn empty_recycle_bin() -> Result<(), String> {
 #[cfg(not(windows))]
 fn empty_recycle_bin() -> Result<(), String> {
     Err("Not supported on this platform".into())
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+    use std::os::windows::fs::OpenOptionsExt;
+
+    #[test]
+    fn locked_file_detection_marks_held_file() {
+        let dir = std::env::temp_dir().join(format!("pc-cleaner-lock-test-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("held.tmp");
+        fs::write(&file, b"test").unwrap();
+        assert!(!is_file_locked(&file));
+        let handle = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&file)
+            .unwrap();
+        assert!(is_file_locked(&file));
+        drop(handle);
+        assert!(!is_file_locked(&file));
+        let _ = fs::remove_dir_all(&dir);
+    }
 }
