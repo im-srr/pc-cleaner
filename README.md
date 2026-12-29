@@ -6,18 +6,18 @@ Built with Tauri v2, Rust, Svelte 5, and a custom **Ink & Azur** design system.
 
 ## Highlights
 
-- **Smart Care** â€” a bento-style cleanup overview with live CPU / RAM / disk / uptime tiles. One scan checks junk files, leftover folders and registry issues, then lets you review and clean safe items.
-- **Deep Cleanup** â€” temp files, browser caches, Windows Update + Delivery Optimization caches, crash dumps + WER/CBS logs, shader caches, Recent Items & Jump Lists, and the Recycle Bin. Every cleaned item moves to the Purge Bin first.
-- **Applications** â€” installed programs with install date, estimated age and an **Old install** badge (configurable unused-app threshold, never auto-uninstalled). **Deep uninstall** resolves the registry entry, runs the app's own uninstaller visibly, then scans for targeted leftovers with **High / Medium / Low** confidence while excluding remaining installed apps. Includes the **Leftover Finder**, a **Store & bloatware** tab (native WinRT `PackageManager`, curated allowlist of 16 optional inbox apps, no PowerShell) and a **Startup** manager.
-- **Clutter** â€” large files (â‰¥50 MB), developer caches (npm, Yarn, pnpm, pip, VS Code, Cargo, Gradle, NuGet) plus `node_modules`, old installers in Downloads, empty folders, a **duplicate finder** (size â†’ 64 KB prefix â†’ full hash) and **Space Lens** folder analyzer with breadcrumbs. Everything moves to the Purge Bin after confirmation.
-- **Startup** â€” Run/RunOnce (HKLM/HKCU/WOW6432) and Startup folder entries with `StartupApproved` state, validated toggles, native registry backup before removal, Purge Bin for shortcuts and admin-gated HKLM actions.
-- **Performance** â€” a persistent background sampler (only active while a live view needs it) showing CPU per-core, memory, disks, GPU, network, uptime, top processes and **sparklines** for CPU, memory and network history.
-- **Taskbar monitor** â€” optional native Win32 layered overlay docked beside the system tray (or floating above the taskbar on some Windows 11 layouts). Transparent background, Segoe UI fixed-width columns with right-aligned values so numbers never shift, drawn by a Rust worker with GDI â€” no second WebView and no helper process: upload/download rate, CPU, GPU (PDH), memory and disk with 1 / 2 / 5 s refresh, click-through by default and per-metric toggles. A system tray icon keeps the monitor running in the background after closing the main window; right-click â†’ Quit exits fully.
-- **Tweaks** â€” a curated, reversible workspace with 10 tweaks: Power plan, Best performance visual effects, Show file extensions, Turn off advertising ID, Disable tailored experiences, Turn off suggested content, Disable Windows feedback requests, Minimize diagnostic data (policy), Disable telemetry service (DiagTrack), Disable SysMain (Superfetch). Each saves its original setting before changing and supports **Revert** and **Restore all**.
-- **Registry** â€” finds orphaned uninstall entries, invalid startup items and App Paths. Every change is backed up first as a native, typed registry snapshot, with restore from the Backups tab (no `reg.exe` calls).
-- **Purge Bin** â€” manifest-based restore of files *and folders* to their original paths, configurable retention age, permanent delete and empty bin. Failed removals stay listed (with the error) instead of becoming orphan payloads, and orphan item folders are reconciled automatically on load. Expired items are removed only through the explicit **Remove expired** action (never at startup).
-- **Activity** â€” local history of cleanups, fixes and restores.
-- **Settings** â€” light/dark/system theme, reduced motion, performance profile, taskbar monitor, Purge Bin retention, excluded folders, unused-app threshold, **settings export/import**, administrator status, and **signed in-app updates**. Keyboard shortcuts **Ctrl+1 â€¦ Ctrl+9** jump between sidebar pages.
+- **Smart Care** Ã¢â‚¬â€ a bento-style cleanup overview with live CPU / RAM / disk / uptime tiles. One scan checks junk files, leftover folders and registry issues, then lets you review and clean safe items.
+- **Deep Cleanup** Ã¢â‚¬â€ temp files, browser caches, Windows Update + Delivery Optimization caches, crash dumps + WER/CBS logs, shader caches, Recent Items & Jump Lists, and the Recycle Bin. Every cleaned item moves to the Purge Bin first.
+- **Applications** Ã¢â‚¬â€ installed programs with install date, estimated age and an **Old install** badge (configurable unused-app threshold, never auto-uninstalled). **Deep uninstall** resolves the registry entry, runs the app's own uninstaller visibly, then scans for targeted leftovers with **High / Medium / Low** confidence while excluding remaining installed apps. Includes the **Leftover Finder**, a **Store & bloatware** tab (native WinRT `PackageManager`, curated allowlist of 16 optional inbox apps, no PowerShell) and a **Startup** manager.
+- **Clutter** Ã¢â‚¬â€ large files (Ã¢â€°Â¥50 MB), developer caches (npm, Yarn, pnpm, pip, VS Code, Cargo, Gradle, NuGet) plus `node_modules`, old installers in Downloads, empty folders, a **duplicate finder** (size Ã¢â€ â€™ 64 KB prefix Ã¢â€ â€™ full hash) and **Space Lens** folder analyzer with breadcrumbs. Everything moves to the Purge Bin after confirmation.
+- **Startup** Ã¢â‚¬â€ Run/RunOnce (HKLM/HKCU/WOW6432) and Startup folder entries with `StartupApproved` state, validated toggles, native registry backup before removal, Purge Bin for shortcuts and admin-gated HKLM actions.
+- **Performance** Ã¢â‚¬â€ a persistent background sampler (only active while a live view needs it) showing CPU per-core, memory, disks, GPU, network, uptime, top processes and **sparklines** for CPU, memory and network history.
+- **Taskbar monitor** Ã¢â‚¬â€ optional native Win32 layered overlay docked beside the system tray (or floating above the taskbar on some Windows 11 layouts). Transparent background, Segoe UI fixed-width columns with right-aligned values so numbers never shift, drawn by a Rust worker with GDI Ã¢â‚¬â€ no second WebView and no helper process: upload/download rate, CPU, GPU (PDH), memory and disk with 1 / 2 / 5 s refresh, click-through by default and per-metric toggles. A system tray icon keeps the monitor running in the background after closing the main window; right-click Ã¢â€ â€™ Quit exits fully.
+- **Tweaks** Ã¢â‚¬â€ a curated, reversible workspace with 10 tweaks: Power plan, Best performance visual effects, Show file extensions, Turn off advertising ID, Disable tailored experiences, Turn off suggested content, Disable Windows feedback requests, Minimize diagnostic data (policy), Disable telemetry service (DiagTrack), Disable SysMain (Superfetch). Each saves its original setting before changing and supports **Revert** and **Restore all**.
+- **Registry** Ã¢â‚¬â€ finds orphaned uninstall entries, invalid startup items and App Paths. Every change is backed up first as a native, typed registry snapshot, with restore from the Backups tab (no `reg.exe` calls).
+- **Purge Bin** Ã¢â‚¬â€ manifest-based restore of files *and folders* to their original paths, configurable retention age, permanent delete and empty bin. Failed removals stay listed (with the error) instead of becoming orphan payloads, and orphan item folders are reconciled automatically on load. Expired items are removed only through the explicit **Remove expired** action (never at startup).
+- **Activity** Ã¢â‚¬â€ local history of cleanups, fixes and restores.
+- **Settings** Ã¢â‚¬â€ light/dark/system theme, reduced motion, performance profile, taskbar monitor, Purge Bin retention, excluded folders, unused-app threshold, **settings export/import**, administrator status, and **signed in-app updates**. Keyboard shortcuts **Ctrl+1 Ã¢â‚¬Â¦ Ctrl+9** jump between sidebar pages.
 
 ## Design system
 
@@ -27,27 +27,27 @@ UI follows the documented **Ink & Azur** system (see [`docs/DESIGN_SYSTEM.md`](d
 
 Grab the latest Windows installer from the [Releases page](https://github.com/im-srr/pc-cleaner/releases/latest):
 
-- `pc-cleaner_<version>_x64-setup.exe` â€” NSIS, per-user, no admin prompt
-- `pc-cleaner_<version>_x64_en-US.msi` â€” MSI
+- `pc-cleaner_<version>_x64-setup.exe` Ã¢â‚¬â€ NSIS, per-user, no admin prompt
+- `pc-cleaner_<version>_x64_en-US.msi` Ã¢â‚¬â€ MSI
 
-Run the setup and follow the wizard. The app installs under `%LOCALAPPDATA%\pc-cleaner` and registers in **Settings â†’ Apps â†’ Installed apps**.
+Run the setup and follow the wizard. The app installs under `%LOCALAPPDATA%\pc-cleaner` and registers in **Settings Ã¢â€ â€™ Apps Ã¢â€ â€™ Installed apps**.
 
-> The installers are not Authenticode code-signed yet, so SmartScreen may show "Unknown publisher" and some antivirus products may apply heuristic checks. Click **More info â†’ Run anyway** after checking the file came from this repository. See [Antivirus & code signing](#antivirus--code-signing).
+> The installers are not Authenticode code-signed yet, so SmartScreen may show "Unknown publisher" and some antivirus products may apply heuristic checks. Click **More info Ã¢â€ â€™ Run anyway** after checking the file came from this repository. See [Antivirus & code signing](#antivirus--code-signing).
 
 WebView2 runtime is required; it is preinstalled on Windows 10/11. Windows 10 and 11 x64 are supported.
 
 ## Getting updates
 
-- **v0.6.1 (current):** Settings â†’ About â†’ **Check for updates** is manual-only; nothing contacts the network at startup. The click asks the [Tauri updater plugin](https://tauri.app/plugin/updater/) for the signed `latest.json` manifest on the latest GitHub Release. When an update exists, a dialog shows version, release notes and installer size; **Download & install** downloads the installer, verifies its **minisign signature** against the public key embedded in the app, installs it per-user and relaunches. **Later** dismisses it. If the signed endpoint is unavailable (for example before a release with `latest.json` exists), the app falls back to the native WinHTTP release check and offers the **Releases** link.
+- **v0.6.1 (current):** Settings Ã¢â€ â€™ About Ã¢â€ â€™ **Check for updates** is manual-only; nothing contacts the network at startup. The click asks the [Tauri updater plugin](https://tauri.app/plugin/updater/) for the signed `latest.json` manifest on the latest GitHub Release. When an update exists, a dialog shows version, release notes and installer size; **Download & install** downloads the installer, verifies its **minisign signature** against the public key embedded in the app, installs it per-user and relaunches. **Later** dismisses it. If the signed endpoint is unavailable (for example before a release with `latest.json` exists), the app falls back to the native WinHTTP release check and offers the **Releases** link.
 - Updates install in place, per-user, preserving settings, Purge Bin, backups and tweak saved state.
 - **Signing workflow (maintainers):** the minisign keypair is generated with `npx tauri signer generate --write-keys <path-outside-repo>`; the private key is kept **outside the repository** and supplied to CI as GitHub Actions secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. The public key lives in `src-tauri/tauri.conf.json` (`plugins.updater.pubkey`) with `bundle.createUpdaterArtifacts: true`. A pushed `v*` tag makes `.github/workflows/release.yml` build, sign and upload the installers plus `latest.json` (preferring the NSIS setup) to a draft GitHub Release.
 
 ## Uninstall
 
-Uninstall from **Settings â†’ Apps â†’ Installed apps â†’ pc-cleaner â†’ Uninstall** (or run the NSIS uninstaller `%LOCALAPPDATA%\pc-cleaner\uninstall.exe`). The uninstaller removes the application files, shortcuts and registry entries, then asks what to do with your PC Cleaner data:
+Uninstall from **Settings Ã¢â€ â€™ Apps Ã¢â€ â€™ Installed apps Ã¢â€ â€™ pc-cleaner Ã¢â€ â€™ Uninstall** (or run the NSIS uninstaller `%LOCALAPPDATA%\pc-cleaner\uninstall.exe`). The uninstaller removes the application files, shortcuts and registry entries, then asks what to do with your PC Cleaner data:
 
-- **No (default) â€” normal uninstall, keep data.** Keeps `%LOCALAPPDATA%\PC-Cleaner` (Purge Bin, restore staging) and `%APPDATA%\PC-Cleaner` (settings, activity history, registry backups, tweak state, exports). If you reinstall PC Cleaner, your settings remain and Purge Bin items are still restorable.
-- **Yes â€” delete all PC Cleaner data.** Permanently removes `%LOCALAPPDATA%\PC-Cleaner` (including the Purge Bin, so cleaned items can no longer be restored) and `%APPDATA%\PC-Cleaner` (settings, registry backups, tweaks state, activity, exports). This cannot be undone.
+- **No (default) Ã¢â‚¬â€ normal uninstall, keep data.** Keeps `%LOCALAPPDATA%\PC-Cleaner` (Purge Bin, restore staging) and `%APPDATA%\PC-Cleaner` (settings, activity history, registry backups, tweak state, exports). If you reinstall PC Cleaner, your settings remain and Purge Bin items are still restorable.
+- **Yes Ã¢â‚¬â€ delete all PC Cleaner data.** Permanently removes `%LOCALAPPDATA%\PC-Cleaner` (including the Purge Bin, so cleaned items can no longer be restored) and `%APPDATA%\PC-Cleaner` (settings, registry backups, tweaks state, activity, exports). This cannot be undone.
 
 The uninstaller confirmation page also has Tauri's **Delete the application data** checkbox; ticking it selects the delete-all choice (and Tauri removes its own WebView data under `%LOCALAPPDATA%\com.rasel.pc-cleaner` / `%APPDATA%\com.rasel.pc-cleaner`).
 
@@ -56,14 +56,14 @@ The uninstaller confirmation page also has Tauri's **Delete the application data
 Manual cleanup (for example after a silent uninstall, or when uninstalling the MSI package, which has no uninstall prompt):
 
 1. Close PC Cleaner.
-2. Uninstall pc-cleaner from **Settings â†’ Apps â†’ Installed apps** (or run the uninstaller).
+2. Uninstall pc-cleaner from **Settings Ã¢â€ â€™ Apps Ã¢â€ â€™ Installed apps** (or run the uninstaller).
 3. Delete `%LOCALAPPDATA%\PC-Cleaner` (Purge Bin and restore staging) and `%APPDATA%\PC-Cleaner` (settings, backups, activity, tweaks state, exports). Optionally also delete Tauri's WebView data folder `%LOCALAPPDATA%\com.rasel.pc-cleaner` if present.
 
-**Purge Bin retention:** cleaned items stay in the Purge Bin until you permanently delete them or run **Remove expired** on the Purge Bin page (with confirmation). Retention never runs at startup, and silent uninstalls keep the bin; configure the age in Settings â†’ Purge Bin retention. If a file cannot be removed (locked or access denied), the entry stays listed instead of leaving an invisible orphan payload.
+**Purge Bin retention:** cleaned items stay in the Purge Bin until you permanently delete them or run **Remove expired** on the Purge Bin page (with confirmation). Retention never runs at startup, and silent uninstalls keep the bin; configure the age in Settings Ã¢â€ â€™ Purge Bin retention. If a file cannot be removed (locked or access denied), the entry stays listed instead of leaving an invisible orphan payload.
 
 ## Low-end PC first, full features for everyone
 
-Every machine gets the complete toolset â€” nothing is locked behind "high-end". An **Auto performance profile** detects RAM, CPU cores and whether the system disk is an SSD or HDD (Settings â†’ Performance profile) and sets lighter defaults: calmer motion, slower monitor refresh and lower visual load. You can override the profile at any time.
+Every machine gets the complete toolset Ã¢â‚¬â€ nothing is locked behind "high-end". An **Auto performance profile** detects RAM, CPU cores and whether the system disk is an SSD or HDD (Settings Ã¢â€ â€™ Performance profile) and sets lighter defaults: calmer motion, slower monitor refresh and lower visual load. You can override the profile at any time.
 
 Scanning and monitoring design for low-end hardware:
 
@@ -91,7 +91,7 @@ Scanning and monitoring design for low-end hardware:
 
 ## Antivirus & code signing
 
-PC Cleaner is a cleanup utility, so it legitimately moves files and edits registry keys when you ask it to â€” behavior that heuristic engines (e.g. Kaspersky System Watcher `PDM:Trojan.Win32.Generic`, Microsoft Defender) can flag on **unsigned, low-reputation binaries**.
+PC Cleaner is a cleanup utility, so it legitimately moves files and edits registry keys when you ask it to Ã¢â‚¬â€ behavior that heuristic engines (e.g. Kaspersky System Watcher `PDM:Trojan.Win32.Generic`, Microsoft Defender) can flag on **unsigned, low-reputation binaries**.
 
 v0.2.1 removed every controllable heuristic trigger: no hidden `cmd`/`curl`/`reg` child processes, no startup network check, WebView2 background networking disabled via launch arguments, no startup file deletion, no all-process enumeration on launch, no background GPU/DXGI enumeration, proper writer/copyright metadata, and explicit confirmations for all destructive actions. v0.6.0 carries all of that forward: the update download/install and the app's own visible uninstaller launch only after explicit user clicks, and updates are signature-verified.
 
@@ -124,7 +124,7 @@ npm run build:installer # Release NSIS setup only (skips MSI)
 npm run tauri build    # Full release: NSIS + MSI -> src-tauri/target/release/bundle/
 ```
 
-> Always build releases with `npm run tauri build`, not `cargo build` directly â€” the Tauri CLI embeds frontend assets and produces the NSIS/MSI installers. A raw cargo release build points the window at the dev server.
+> Always build releases with `npm run tauri build`, not `cargo build` directly Ã¢â‚¬â€ the Tauri CLI embeds frontend assets and produces the NSIS/MSI installers. A raw cargo release build points the window at the dev server.
 >
 > Because `bundle.createUpdaterArtifacts` is enabled, a release build also needs the signing key. Set `TAURI_SIGNING_PRIVATE_KEY` to the private key path/content (and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` if it has a password) before running `npm run tauri build`.
 
@@ -136,62 +136,62 @@ The full release build runs Rust **fat LTO** (`lto = true`, `codegen-units = 1`)
 |---|---|---|
 | Svelte/CSS only | `npm run dev:app` (or `npm run check`) | HMR; Rust is not recompiled |
 | Rust logic | `npm run check:rust` then `npm run dev:app` | Incremental debug compile, no LTO |
-| Test embedded UI locally | `npm run build:fast` â†’ `src-tauri/target/debug/pc-cleaner.exe` (keep `WebView2Loader.dll` beside it) | Debug profile, embedded assets, no installer/LTO |
+| Test embedded UI locally | `npm run build:fast` Ã¢â€ â€™ `src-tauri/target/debug/pc-cleaner.exe` (keep `WebView2Loader.dll` beside it) | Debug profile, embedded assets, no installer/LTO |
 | Need a local setup exe | `npm run build:installer` | NSIS only, skips MSI bundling |
 | Public release | `git tag vX.Y.Z && git push origin vX.Y.Z` | GitHub Actions builds on a fast MSVC runner with Rust cache; fat LTO runs there instead of your machine |
 
-Keep `src-tauri/target`, `node_modules` and the npm/cargo caches â€” cleaning them forces a full rebuild. Full LTO is kept only for shipped builds; don't switch back and forth between LTO settings in the same target directory (Cargo invalidates the cache).
+Keep `src-tauri/target`, `node_modules` and the npm/cargo caches Ã¢â‚¬â€ cleaning them forces a full rebuild. Full LTO is kept only for shipped builds; don't switch back and forth between LTO settings in the same target directory (Cargo invalidates the cache).
 
 ## Project structure
 
 ```
 pc-cleaner/
-â”œâ”€â”€ src/                          # Svelte 5 frontend
-â”‚   â”œâ”€â”€ App.svelte                # App shell, sidebar, status bar, page router, Ctrl+1..9 shortcuts
-â”‚   â”œâ”€â”€ main.ts                   # mount(App)
-â”‚   â”œâ”€â”€ styles/
-â”‚   â”‚   â”œâ”€â”€ tokens.css            # Ink & Azur design tokens + @font-face
-â”‚   â”‚   â””â”€â”€ base.css              # Reset, focus, scrollbars, reduced motion
-â”‚   â”œâ”€â”€ assets/fonts/             # Geist / Geist Mono variable woff2 (OFL)
-â”‚   â””â”€â”€ lib/
-â”‚       â”œâ”€â”€ api.ts                # Typed Tauri command wrappers (+ updater/process plugin use in Settings)
-â”‚       â”œâ”€â”€ types.ts              # Shared models (camelCase mirrors of serde)
-â”‚       â”œâ”€â”€ format.ts             # Bytes, rates, dates
-â”‚       â”œâ”€â”€ stores/               # settings, jobs, toasts (.svelte.ts)
-â”‚       â”œâ”€â”€ ui/                   # Component kit (Button, Card, Dialog, Sparkline, ...)
-â”‚       â””â”€â”€ pages/                # SmartCare, Cleanup, Applications, Clutter, Startup,
-â”‚                                 # Performance, Tweaks, Registry, PurgeBin, Activity, Settings
-â”œâ”€â”€ src-tauri/                    # Rust backend
-â”‚   â”œâ”€â”€ src/
-â”‚   â”‚   â”œâ”€â”€ lib.rs                # Command registration, state, plugin setup
-â”‚   â”‚   â”œâ”€â”€ jobs.rs               # Cancellation + throttled progress events
-â”‚   â”‚   â”œâ”€â”€ settings.rs           # JSON settings, validation, export/import
-â”‚   â”‚   â”œâ”€â”€ activity.rs           # Local activity log (JSONL)
-â”‚   â”‚   â”œâ”€â”€ admin.rs              # Elevation + relaunch-as-admin + ShellExecute open
-â”‚   â”‚   â”œâ”€â”€ profile.rs            # Hardware detection / performance profile
-â”‚   â”‚   â”œâ”€â”€ system.rs             # Persistent MonitorService sampler
-â”‚   â”‚   â”œâ”€â”€ apps.rs               # Deep uninstall, targeted leftover scan + confidence
-â”‚   â”‚   â”œâ”€â”€ startup.rs            # Startup Manager (Run keys, Startup folders, StartupApproved)
-â”‚   â”‚   â”œâ”€â”€ store_apps.rs         # WinRT PackageManager Store apps + curated bloatware allowlist
-â”‚   â”‚   â”œâ”€â”€ clutter.rs            # Large files, dev caches, installers, empty folders, duplicates, Space Lens
-â”‚   â”‚   â”œâ”€â”€ tweaks.rs             # Curated tweaks with saved-state revert
-â”‚   â”‚   â”œâ”€â”€ taskbar.rs            # Native Win32 taskbar resource monitor overlay
-â”‚   â”‚   â”œâ”€â”€ updates.rs            # Manual WinHTTP update check + asset size probe
-â”‚   â”‚   â”œâ”€â”€ cleanup.rs            # Junk scanning & cleaning
-â”‚   â”‚   â”œâ”€â”€ leftovers.rs          # Installed apps & leftover finder
-â”‚   â”‚   â”œâ”€â”€ registry.rs           # Registry scan, backup & clean
-â”‚   â”‚   â””â”€â”€ core/                 # paths (safety), purge_bin v2, native registry backup, pdh.rs (PDH counters)
-â”‚   â”œâ”€â”€ installer-hooks.nsh       # NSIS uninstall hook (keep data vs delete-all prompt)
-â”‚   â”œâ”€â”€ capabilities/             # Tauri permissions (core:default, updater:default, process:default)
-â”‚   â””â”€â”€ tauri.conf.json           # bundle.createUpdaterArtifacts, windows.nsis.installerHooks + plugins.updater
-â”œâ”€â”€ docs/
-â”‚   â”œâ”€â”€ ARCHITECTURE.md
-â”‚   â”œâ”€â”€ DESIGN_SYSTEM.md
-â”‚   â””â”€â”€ licenses/geist-OFL.txt
-â”œâ”€â”€ .github/workflows/release.yml # Tag v* â†’ signed build â†’ latest.json + draft release
-â”œâ”€â”€ CHANGELOG.md
-â”œâ”€â”€ LICENSE
-â””â”€â”€ README.md
+Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ src/                          # Svelte 5 frontend
+Ã¢â€â€š   Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ App.svelte                # App shell, sidebar, status bar, page router, Ctrl+1..9 shortcuts
+Ã¢â€â€š   Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ main.ts                   # mount(App)
+Ã¢â€â€š   Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ styles/
+Ã¢â€â€š   Ã¢â€â€š   Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ tokens.css            # Ink & Azur design tokens + @font-face
+Ã¢â€â€š   Ã¢â€â€š   Ã¢â€â€Ã¢â€â‚¬Ã¢â€â‚¬ base.css              # Reset, focus, scrollbars, reduced motion
+Ã¢â€â€š   Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ assets/fonts/             # Geist / Geist Mono variable woff2 (OFL)
+Ã¢â€â€š   Ã¢â€â€Ã¢â€â‚¬Ã¢â€â‚¬ lib/
+Ã¢â€â€š       Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ api.ts                # Typed Tauri command wrappers (+ updater/process plugin use in Settings)
+Ã¢â€â€š       Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ types.ts              # Shared models (camelCase mirrors of serde)
+Ã¢â€â€š       Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ format.ts             # Bytes, rates, dates
+Ã¢â€â€š       Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ stores/               # settings, jobs, toasts (.svelte.ts)
+Ã¢â€â€š       Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ ui/                   # Component kit (Button, Card, Dialog, Sparkline, ...)
+Ã¢â€â€š       Ã¢â€â€Ã¢â€â‚¬Ã¢â€â‚¬ pages/                # SmartCare, Cleanup, Applications, Clutter, Startup,
+Ã¢â€â€š                                 # Performance, Tweaks, Registry, PurgeBin, Activity, Settings
+Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ src-tauri/                    # Rust backend
+Ã¢â€â€š   Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ src/
+Ã¢â€â€š   Ã¢â€â€š   Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ lib.rs                # Command registration, state, plugin setup
+Ã¢â€â€š   Ã¢â€â€š   Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ jobs.rs               # Cancellation + throttled progress events
+Ã¢â€â€š   Ã¢â€â€š   Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ settings.rs           # JSON settings, validation, export/import
+Ã¢â€â€š   Ã¢â€â€š   Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ activity.rs           # Local activity log (JSONL)
+Ã¢â€â€š   Ã¢â€â€š   Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ admin.rs              # Elevation + relaunch-as-admin + ShellExecute open
+Ã¢â€â€š   Ã¢â€â€š   Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ profile.rs            # Hardware detection / performance profile
+Ã¢â€â€š   Ã¢â€â€š   Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ system.rs             # Persistent MonitorService sampler
+Ã¢â€â€š   Ã¢â€â€š   Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ apps.rs               # Deep uninstall, targeted leftover scan + confidence
+Ã¢â€â€š   Ã¢â€â€š   Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ startup.rs            # Startup Manager (Run keys, Startup folders, StartupApproved)
+Ã¢â€â€š   Ã¢â€â€š   Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ store_apps.rs         # WinRT PackageManager Store apps + curated bloatware allowlist
+Ã¢â€â€š   Ã¢â€â€š   Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ clutter.rs            # Large files, dev caches, installers, empty folders, duplicates, Space Lens
+Ã¢â€â€š   Ã¢â€â€š   Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ tweaks.rs             # Curated tweaks with saved-state revert
+Ã¢â€â€š   Ã¢â€â€š   Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ taskbar.rs            # Native Win32 taskbar resource monitor overlay
+Ã¢â€â€š   Ã¢â€â€š   Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ updates.rs            # Manual WinHTTP update check + asset size probe
+Ã¢â€â€š   Ã¢â€â€š   Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ cleanup.rs            # Junk scanning & cleaning
+Ã¢â€â€š   Ã¢â€â€š   Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ leftovers.rs          # Installed apps & leftover finder
+Ã¢â€â€š   Ã¢â€â€š   Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ registry.rs           # Registry scan, backup & clean
+Ã¢â€â€š   Ã¢â€â€š   Ã¢â€â€Ã¢â€â‚¬Ã¢â€â‚¬ core/                 # paths (safety), purge_bin v2, native registry backup, pdh.rs (PDH counters)
+Ã¢â€â€š   Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ installer-hooks.nsh       # NSIS uninstall hook (keep data vs delete-all prompt)
+Ã¢â€â€š   Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ capabilities/             # Tauri permissions (core:default, updater:default, process:default)
+Ã¢â€â€š   Ã¢â€â€Ã¢â€â‚¬Ã¢â€â‚¬ tauri.conf.json           # bundle.createUpdaterArtifacts, windows.nsis.installerHooks + plugins.updater
+Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ docs/
+Ã¢â€â€š   Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ ARCHITECTURE.md
+Ã¢â€â€š   Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ DESIGN_SYSTEM.md
+Ã¢â€â€š   Ã¢â€â€Ã¢â€â‚¬Ã¢â€â‚¬ licenses/geist-OFL.txt
+Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ .github/workflows/release.yml # Tag v* Ã¢â€ â€™ signed build Ã¢â€ â€™ latest.json + draft release
+Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ CHANGELOG.md
+Ã¢â€Å“Ã¢â€â‚¬Ã¢â€â‚¬ LICENSE
+Ã¢â€â€Ã¢â€â‚¬Ã¢â€â‚¬ README.md
 ```
 
 ## Tauri commands (v0.6.1)
@@ -225,7 +225,7 @@ Arguments use camelCase on the JS side (mapped to snake_case Rust parameters): `
 
 ## Roadmap
 
-- **v0.6.4** (current): cleanup/leftovers/clutter/registry per-item results (`movedIds`/`skippedIds`) so failed or locked items stay visible; per-item admin skipping; running browsers skipped during cache scan; taskbar monitor transparent fixed-column Segoe UI layout and close-to-tray background operation.: Purge Bin failed removals keep entries and orphan payload folders are reconciled on load; NSIS uninstaller prompt for normal uninstall (keep data, default) vs delete-all data, with silent/update uninstalls keeping data; docs updated.
+- **v0.6.5** (current): browser caches remain visible in Cleanup while the browser is running, labelled "(close browser to clean)" and marked Review.: cleanup/leftovers/clutter/registry per-item results (`movedIds`/`skippedIds`) so failed or locked items stay visible; per-item admin skipping; running browsers skipped during cache scan; taskbar monitor transparent fixed-column Segoe UI layout and close-to-tray background operation.: Purge Bin failed removals keep entries and orphan payload folders are reconciled on load; NSIS uninstaller prompt for normal uninstall (keep data, default) vs delete-all data, with silent/update uninstalls keeping data; docs updated.
 - **v0.6.4**: cleanup/leftovers/clutter/registry per-item results (`movedIds`/`skippedIds`) so failed or locked items remain visible instead of reappearing later; per-item admin skipping instead of aborting the whole batch; running browsers skipped during cache scan; taskbar monitor transparent fixed-column Segoe UI layout and close-to-tray background operation.
 - **v0.6.0**: Applications deep uninstaller + leftover confidence, Startup Manager, native WinRT Store/Appx listing + curated bloatware removal, unused-app heuristic, Clutter (large files, dev caches + `node_modules`, old installers, empty folders, duplicates, Space Lens), Cleanup expansion (Delivery Optimization, WER/CBS, Recent & Jump Lists), Performance sparklines + native taskbar resource monitor, Tweaks workspace with saved-state revert, signed in-app updates, settings export/import and keyboard shortcuts.
 - **v0.2.1** (antivirus hardening): removed all hidden child processes (`curl`/`cmd`/`reg`), removed startup network check and startup Purge Bin pruning, light/full monitor modes (no process/GPU enumeration at launch), explicit Smart Care confirmation, native JSON registry backups, PE metadata; docs updated.

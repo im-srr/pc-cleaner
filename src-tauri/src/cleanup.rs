@@ -128,9 +128,9 @@ fn browser_cache_items(progress: &Progress) -> Option<Vec<CleanupItem>> {
                     ),
                 ];
                 for (browser, exe, root) in chromium {
-                    if running.contains(exe) {
-                        continue;
-                    }
+                    let browser_running = running.contains(exe);
+                    let note = if browser_running { " (close browser to clean)" } else { "" };
+                    let risk = if browser_running { "caution" } else { "safe" };
                     let Ok(rd) = fs::read_dir(&root) else { continue };
                     for prof in rd.flatten() {
                         let prof_path = prof.path();
@@ -146,9 +146,9 @@ fn browser_cache_items(progress: &Progress) -> Option<Vec<CleanupItem>> {
                             if !add_folder_item(
                                 &mut out,
                                 p,
-                                format!("{browser} - {pname} - {sub}"),
+                                format!("{browser} - {pname} - {sub}{note}"),
                                 "browsers",
-                                "safe",
+                                risk,
                                 false,
                                 progress,
                                 phase,
@@ -160,39 +160,43 @@ fn browser_cache_items(progress: &Progress) -> Option<Vec<CleanupItem>> {
                 }
 
                 let opera_proc = running.contains("opera.exe") || running.contains("launcher.exe");
-                if !opera_proc {
-                    let opera = local.join("Opera Software").join("Opera Stable").join("Cache");
-                    if !add_folder_item(
-                        &mut out,
-                        opera,
-                        "Opera - Cache".into(),
-                        "browsers",
-                        "safe",
-                        false,
-                        progress,
-                        phase,
-                    ) {
-                        return None;
-                    }
+                let opera_note = if opera_proc { " (close browser to clean)" } else { "" };
+                let opera_risk = if opera_proc { "caution" } else { "safe" };
+                let opera = local.join("Opera Software").join("Opera Stable").join("Cache");
+                if !add_folder_item(
+                    &mut out,
+                    opera,
+                    format!("Opera - Cache{opera_note}"),
+                    "browsers",
+                    opera_risk,
+                    false,
+                    progress,
+                    phase,
+                ) {
+                    return None;
                 }
 
-                if !running.contains("firefox.exe") {
-                    let ff_root = local.join("Mozilla").join("Firefox").join("Profiles");
-                    if let Ok(rd) = fs::read_dir(&ff_root) {
-                        for prof in rd.flatten() {
-                            let cache2 = prof.path().join("cache2");
-                            if !add_folder_item(
-                                &mut out,
-                                cache2,
-                                format!("Firefox - {} - cache2", prof.file_name().to_string_lossy()),
-                                "browsers",
-                                "safe",
-                                false,
-                                progress,
-                                phase,
-                            ) {
-                                return None;
-                            }
+                let firefox_running = running.contains("firefox.exe");
+                let firefox_note = if firefox_running { " (close browser to clean)" } else { "" };
+                let firefox_risk = if firefox_running { "caution" } else { "safe" };
+                let ff_root = local.join("Mozilla").join("Firefox").join("Profiles");
+                if let Ok(rd) = fs::read_dir(&ff_root) {
+                    for prof in rd.flatten() {
+                        let cache2 = prof.path().join("cache2");
+                        if !add_folder_item(
+                            &mut out,
+                            cache2,
+                            format!(
+                                "Firefox - {} - cache2{firefox_note}",
+                                prof.file_name().to_string_lossy()
+                            ),
+                            "browsers",
+                            firefox_risk,
+                            false,
+                            progress,
+                            phase,
+                        ) {
+                            return None;
                         }
                     }
                 }
@@ -201,20 +205,21 @@ fn browser_cache_items(progress: &Progress) -> Option<Vec<CleanupItem>> {
     }
 
     if let Some(roaming) = &roaming {
-        if !running.contains("opera.exe") && !running.contains("launcher.exe") {
-            let opera = roaming.join("Opera Software").join("Opera Stable").join("Cache");
-            if !add_folder_item(
-                &mut out,
-                opera,
-                "Opera - Roaming Cache".into(),
-                "browsers",
-                "safe",
-                false,
-                progress,
-                phase,
-            ) {
-                return None;
-            }
+        let opera_proc = running.contains("opera.exe") || running.contains("launcher.exe");
+        let opera_note = if opera_proc { " (close browser to clean)" } else { "" };
+        let opera_risk = if opera_proc { "caution" } else { "safe" };
+        let opera = roaming.join("Opera Software").join("Opera Stable").join("Cache");
+        if !add_folder_item(
+            &mut out,
+            opera,
+            format!("Opera - Roaming Cache{opera_note}"),
+            "browsers",
+            opera_risk,
+            false,
+            progress,
+            phase,
+        ) {
+            return None;
         }
     }
     Some(out)
