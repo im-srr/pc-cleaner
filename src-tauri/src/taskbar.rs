@@ -714,22 +714,27 @@ mod platform {
     use windows::Win32::UI::Shell::{
         SHAppBarMessage, ABS_AUTOHIDE, ABM_GETSTATE, APPBARDATA,
     };
+    use windows::Win32::UI::Accessibility::{
+        SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK,
+    };
     use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_RBUTTON};
     use windows::Win32::UI::WindowsAndMessaging::{
         AppendMenuW, CreateWindowExW, CreatePopupMenu, DefWindowProcW, DestroyMenu, DestroyWindow,
         DispatchMessageW, EnumChildWindows, FindWindowExW, FindWindowW, GetClassNameW,
         GetCursorPos, GetForegroundWindow, GetSystemMetrics, GetWindowLongPtrW, GetWindowRect,
-        IsIconic, IsWindowVisible, MsgWaitForMultipleObjectsEx, PeekMessageW, PostMessageW,
-        PostThreadMessageW, RegisterClassW, RegisterWindowMessageW, SetForegroundWindow,
-        SetWindowLongPtrW, SetWindowPos, ShowWindow, TrackPopupMenu, TranslateMessage,
-        UpdateLayeredWindow, HICON, HCURSOR, HWND_TOPMOST, MA_NOACTIVATE, MF_STRING, MSG,
+        IsIconic, IsWindowVisible, LoadCursorW, MsgWaitForMultipleObjectsEx, PeekMessageW,
+        PostMessageW, PostThreadMessageW, RegisterClassW, RegisterWindowMessageW, SetCursor,
+        SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow, TrackPopupMenu,
+        TranslateMessage, UpdateLayeredWindow, EVENT_SYSTEM_FOREGROUND, HICON, HCURSOR,
+        HWND_TOPMOST, IDC_ARROW, MA_NOACTIVATE, MF_STRING, MSG,
         MSG_WAIT_FOR_MULTIPLE_OBJECTS_EX_FLAGS, PM_NOREMOVE, PM_REMOVE, QS_ALLINPUT, SM_CXSCREEN,
         SM_CYSCREEN, SWP_NOACTIVATE, SW_HIDE, SW_SHOWNOACTIVATE, TRACK_POPUP_MENU_FLAGS,
-        TPM_LEFTALIGN, TPM_RETURNCMD, TPM_RIGHTBUTTON, TPM_TOPALIGN, ULW_ALPHA, WM_APP,
-        WM_DISPLAYCHANGE, WM_DPICHANGED, WM_ERASEBKGND, WM_MOUSEACTIVATE, WM_NCHITTEST, WM_PAINT,
-        WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SETTINGCHANGE, WM_THEMECHANGED, WNDCLASSW,
-        WNDCLASS_STYLES, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
-        WS_POPUP, GWLP_USERDATA, GWL_EXSTYLE, HTCLIENT, HTTRANSPARENT,
+        TPM_LEFTALIGN, TPM_RETURNCMD, TPM_RIGHTBUTTON, TPM_TOPALIGN, ULW_ALPHA, WINEVENT_OUTOFCONTEXT,
+        WINEVENT_SKIPOWNPROCESS, WM_APP, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_ERASEBKGND,
+        WM_MOUSEACTIVATE, WM_NCHITTEST, WM_PAINT, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SETCURSOR,
+        WM_SETTINGCHANGE, WM_THEMECHANGED, WNDCLASSW, WNDCLASS_STYLES, WS_EX_LAYERED,
+        WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_MAXIMIZE, WS_POPUP, GWLP_USERDATA,
+        GWL_EXSTYLE, GWL_STYLE, HTCLIENT, HTTRANSPARENT,
     };
 
     use super::{
@@ -743,11 +748,38 @@ mod platform {
 
     const WINDOW_CLASS: &str = "PcCleanerTaskbarOverlay";
     const WM_APP_CONFIG: u32 = WM_APP + 1;
+    const WM_APP_REASSERT: u32 = WM_APP + 2;
     const FLAG_PLACEMENT: u32 = 1;
     const FLAG_THEME: u32 = 2;
 
+    static EVENT_THREAD: AtomicU32 = AtomicU32::new(0);
+
+    unsafe extern "system" fn foreground_event_proc(
+        _hook: HWINEVENTHOOK,
+        event: u32,
+        _hwnd: HWND,
+        _id_object: i32,
+        _id_child: i32,
+        _event_thread: u32,
+        _event_time: u32,
+    ) {
+        if event != EVENT_SYSTEM_FOREGROUND {
+            return;
+        }
+        let tid = EVENT_THREAD.load(Ordering::Relaxed);
+        if tid != 0 {
+            unsafe {
+                let _ = PostThreadMessageW(tid, WM_APP_REASSERT, WPARAM(0), LPARAM(0));
+            }
+        }
+    }
+
     fn wide(text: &str) -> Vec<u16> {
         text.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    fn arrow_cursor() -> HCURSOR {
+        unsafe { LoadCursorW(None, IDC_ARROW).unwrap_or_default() }
     }
 
     // -- Manager -----------------------------------------------------------
@@ -819,6 +851,18 @@ mod platform {
             inner.thread_id.store(GetCurrentThreadId(), Ordering::SeqCst);
         }
         let mut worker = Worker::new(inner.clone());
+        EVENT_THREAD.store(unsafe { GetCurrentThreadId() }, Ordering::Relaxed);
+        let fg_hook = unsafe {
+            SetWinEventHook(
+                EVENT_SYSTEM_FOREGROUND,
+                EVENT_SYSTEM_FOREGROUND,
+                None,
+                Some(foreground_event_proc),
+                0,
+                0,
+                WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
+            )
+        };
         loop {
             worker.pump_messages();
             if inner.stop.load(Ordering::SeqCst) {
@@ -845,6 +889,12 @@ mod platform {
             }
         }
         worker.shutdown();
+        EVENT_THREAD.store(0, Ordering::Relaxed);
+        if !fg_hook.0.is_null() {
+            unsafe {
+                let _ = UnhookWinEvent(fg_hook);
+            }
+        }
     }
 
     // -- Window procedure context -----------------------------------------
@@ -889,7 +939,7 @@ mod platform {
                 cbWndExtra: 0,
                 hInstance: hinstance,
                 hIcon: HICON::default(),
-                hCursor: HCURSOR::default(),
+                hCursor: arrow_cursor(),
                 hbrBackground: HBRUSH::default(),
                 lpszMenuName: PCWSTR::null(),
                 lpszClassName: PCWSTR::from_raw(class.as_ptr()),
@@ -943,6 +993,10 @@ mod platform {
         if !ptr.is_null() {
             let ctx = unsafe { &*ptr };
             match msg {
+                WM_SETCURSOR => {
+                    unsafe { SetCursor(Some(arrow_cursor())) };
+                    return LRESULT(1);
+                }
                 WM_NCHITTEST => {
                     if ctx.click_through.load(Ordering::Relaxed) {
                         // Hover and left-clicks stay click-through, but a right
@@ -1673,6 +1727,8 @@ mod platform {
         next_sample: Instant,
         next_visibility: Instant,
         next_retry: Instant,
+        fullscreen_since: Option<Instant>,
+        pending_topmost: bool,
     }
 
     impl Worker {
@@ -1692,6 +1748,8 @@ mod platform {
                 next_sample: now,
                 next_visibility: now,
                 next_retry: now,
+                fullscreen_since: None,
+                pending_topmost: false,
             }
         }
 
@@ -1700,7 +1758,10 @@ mod platform {
                 let mut msg = MSG::default();
                 while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
                     if msg.hwnd.0.is_null() {
-                        // Thread messages (config wake-ups) need no dispatch.
+                        // Thread messages: wake-ups for config or foreground reassert.
+                        if msg.message == WM_APP_REASSERT {
+                            self.pending_topmost = true;
+                        }
                         continue;
                     }
                     let _ = TranslateMessage(&msg);
@@ -1869,7 +1930,8 @@ mod platform {
                 .map(|overlay| overlay.ctx.take_dirty())
                 .unwrap_or(0);
             let mut rebuild = false;
-            let mut need_sync = dirty != 0 || now >= self.next_visibility;
+            let mut need_sync = dirty != 0 || now >= self.next_visibility || self.pending_topmost;
+            self.pending_topmost = false;
             if now >= self.next_visibility {
                 self.next_visibility = now + Duration::from_millis(VISIBILITY_POLL_MS);
             }
@@ -1923,7 +1985,7 @@ mod platform {
                 self.rebuild_layout();
             }
             if need_sync {
-                self.sync(false, dirty != 0);
+                self.sync(false, true);
             }
         }
 
@@ -1942,6 +2004,7 @@ mod platform {
                     overlay.renderer.dpi,
                     layout.width,
                     layout.height,
+                    &mut self.fullscreen_since,
                 )
             };
             let rect = match placement {
@@ -2132,24 +2195,69 @@ mod platform {
         best.map(|candidate| candidate.rect)
     }
 
+    /// Shell / system UI surfaces that can briefly look "fullscreen" while the
+    /// taskbar is clicked or Task View/Alt+Tab animates. They must never trigger
+    /// the fullscreen auto-hide.
+    fn is_shell_ui_class(class: &str) -> bool {
+        let lower = class.to_ascii_lowercase();
+        matches!(
+            lower.as_str(),
+            "progman"
+                | "workerw"
+                | "shell_traywnd"
+                | "shell_secondarytraywnd"
+                | "shell_experience_host"
+                | "shellexperiencehost"
+                | "applicationframewindow"
+                | "multitaskingviewframe"
+                | "tasklistthumbnailwnd"
+                | "start"
+                | "searchhost"
+                | "xamlexplorerhostislandwindow"
+        ) || lower.starts_with("xaml")
+            || lower.starts_with("windows.ui.")
+            || lower.starts_with("shell_")
+    }
+
+    unsafe fn window_is_cloaked(hwnd: HWND) -> bool {
+        use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
+        let mut cloaked = 0u32;
+        let result = unsafe {
+            DwmGetWindowAttribute(
+                hwnd,
+                DWMWA_CLOAKED,
+                &mut cloaked as *mut u32 as *mut c_void,
+                size_of::<u32>() as u32,
+            )
+        };
+        result.is_ok() && cloaked != 0
+    }
+
     unsafe fn foreground_fullscreen_covers(our_hwnd: HWND, monitor: &PxRect) -> bool {
         let foreground = unsafe { GetForegroundWindow() };
         if foreground.0.is_null() || foreground.0 == our_hwnd.0 {
             return false;
         }
-        if !unsafe { IsWindowVisible(foreground) }.as_bool() || unsafe { IsIconic(foreground) }.as_bool() {
+        if !unsafe { IsWindowVisible(foreground) }.as_bool()
+            || unsafe { IsIconic(foreground) }.as_bool()
+            || unsafe { window_is_cloaked(foreground) }
+        {
             return false;
         }
-        let mut buffer = [0u16; 64];
+        let mut buffer = [0u16; 96];
         let len = unsafe { GetClassNameW(foreground, &mut buffer) };
         if len > 0 {
             let class = String::from_utf16_lossy(&buffer[..len as usize]);
-            if matches!(
-                class.as_str(),
-                "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd"
-            ) {
+            if is_shell_ui_class(&class) {
                 return false;
             }
+        }
+        // A regular maximized window has WS_MAXIMIZE and leaves the taskbar
+        // visible; only genuinely borderless fullscreen apps should hide the
+        // overlay.
+        let style = unsafe { GetWindowLongPtrW(foreground, GWL_STYLE) } as u32;
+        if style & WS_MAXIMIZE.0 != 0 {
+            return false;
         }
         let Some(rect) = (unsafe { window_rect(foreground) }) else {
             return false;
@@ -2166,6 +2274,7 @@ mod platform {
         dpi: u32,
         overlay_w: i32,
         overlay_h: i32,
+        fullscreen_since: &mut Option<Instant>,
     ) -> Placement {
         let class_w = wide("Shell_TrayWnd");
         let taskbar = match unsafe { FindWindowW(PCWSTR::from_raw(class_w.as_ptr()), PCWSTR::null()) } {
@@ -2182,8 +2291,17 @@ mod platform {
         if taskbar_rect.is_empty() || monitor_rect.is_empty() {
             return Placement::Hidden;
         }
+        // Debounce fullscreen hiding: Alt+Tab/Task View/taskbar flyouts can
+        // briefly look fullscreen for one poll; only hide after the state
+        // persists for ~1 second.
+        let now = Instant::now();
         if unsafe { foreground_fullscreen_covers(hwnd, &monitor_rect) } {
-            return Placement::Hidden;
+            let since = *fullscreen_since.get_or_insert(now);
+            if now.saturating_duration_since(since) >= Duration::from_millis(900) {
+                return Placement::Hidden;
+            }
+        } else {
+            *fullscreen_since = None;
         }
         let tray = unsafe { find_tray_rect(taskbar, taskbar_rect) };
         let auto_hide = unsafe { taskbar_auto_hide() };
