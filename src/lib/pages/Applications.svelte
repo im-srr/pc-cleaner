@@ -11,7 +11,7 @@
 	import SegmentedControl from '../ui/SegmentedControl.svelte';
 	import JobProgress from '../ui/JobProgress.svelte';
 	import Dialog from '../ui/Dialog.svelte';
-	import { cleanLeftovers, listBloatware, listInstalledApps, listStoreApps, newJobId, removeBloatware, scanLeftovers, scanLeftoversForApp, uninstallApp } from '../api';
+	import { cleanLeftovers, listBloatware, listInstalledApps, listStoreApps, newJobId, removeBloatware, removeStoreApp, scanLeftovers, uninstallApp } from '../api';
 	import { jobs } from '../stores/jobs.svelte';
 	import { toasts } from '../stores/toasts.svelte';
 	import { formatBytes } from '../format';
@@ -35,12 +35,13 @@
 	let uninstallTarget = $state<InstalledApp | null>(null);
 	let uninstalling = $state(false);
 	let uninstallNote = $state('');
-	let targetedName = $state('');
 	let storeApps = $state<StoreApp[]>([]);
 	let bloatware = $state<BloatwareEntry[]>([]);
 	let storeLoading = $state(false);
 	let bloatTarget = $state<BloatwareEntry | null>(null);
 	let removingBloat = $state(false);
+	let storeTarget = $state<StoreApp | null>(null);
+	let removingStore = $state(false);
 	let installedBloat = $derived(bloatware.filter((b) => b.installed));
 
 	let filteredApps = $derived(
@@ -90,6 +91,25 @@
 	function switchTab(next: 'apps' | 'leftovers' | 'store') {
 		tab = next;
 		if (next === 'store' && storeApps.length === 0 && !storeLoading) loadStore();
+	}
+
+	async function confirmRemoveStore() {
+		const item = storeTarget;
+		storeTarget = null;
+		if (!item || removingStore) return;
+		removingStore = true;
+		try {
+			const removed = await removeStoreApp(item.fullName);
+			toasts.success(
+				`Removed ${removed}`,
+				'Removed this Store app for your user. You can reinstall it from Microsoft Store if needed.',
+			);
+			await loadStore();
+		} catch (e) {
+			toasts.error('Could not remove Store app', String(e));
+		} finally {
+			removingStore = false;
+		}
 	}
 
 	async function confirmRemoveBloat() {
@@ -153,37 +173,9 @@
 			await uninstallApp(app.hive, app.keyPath);
 			toasts.success(
 				`Uninstalled ${app.name}`,
-				'Scanning for leftover folders now. Review results before cleaning.',
+				'The app uninstaller finished. You can review leftovers in Leftover Finder.',
 			);
 			await loadApps();
-			uninstallNote = `Scanning for folders left behind by ${app.name}...`;
-			tab = 'leftovers';
-			scanning = true;
-			scannedLeftovers = false;
-			selected = new Set();
-			targetedName = app.name;
-			jobId = newJobId();
-			jobs.start(jobId, `Scanning leftovers for ${app.name}`);
-			try {
-				const result = await scanLeftoversForApp(
-					{ name: app.name, publisher: app.publisher, installLocation: app.installLocation },
-					jobId,
-				);
-				leftovers = result.data;
-				scannedLeftovers = true;
-				if (result.data.length === 0) {
-					toasts.info('No leftover folders found', `Nothing matched ${app.name} in the scanned locations.`);
-				} else {
-					toasts.success(
-						`${result.data.length} leftover folder${result.data.length === 1 ? '' : 's'} found`,
-						'Review confidence badges before moving anything to the Purge Bin.',
-					);
-				}
-			} finally {
-				if (jobId) jobs.finish(jobId);
-				jobId = null;
-				scanning = false;
-			}
 		} catch (e) {
 			toasts.error('Uninstall failed', String(e));
 		} finally {
@@ -262,7 +254,7 @@
 		{#if uninstallNote}
 			<span>{uninstallNote}</span>
 		{:else}
-		<span>Uninstall launches the app's own uninstaller, then scans for leftover folders. "Old install" flags apps installed longer ago than your unused-app threshold (Settings), based on registry install date — it is an estimate, not a usage log.</span>
+		<span>Uninstall launches the app's own uninstaller and refreshes this list when it finishes; review any left-behind folders in Leftover Finder. "Old install" flags apps installed longer ago than your unused-app threshold (Settings), based on registry install date — it is an estimate, not a usage log.</span>
 		{/if}
 	</div>
 	<div class="toolbar">
@@ -323,7 +315,7 @@
 {:else if tab === 'store'}
 	<div class="note">
 		<Icon name="info" size={15} />
-		<span>Store packages are read and removed through native Windows package APIs — no PowerShell. Only the curated bloatware list can be removed; everything stays reinstallable from Microsoft Store.</span>
+		<span>Store packages are read and removed through native Windows package APIs — no PowerShell. Windows shell/runtime packages are marked Protected and never removed; user apps are reinstallable from Microsoft Store. Removing may require restarting PC Cleaner as administrator if Windows blocks it.</span>
 	</div>
 	<div class="toolbar">
 		<div class="toolbar-left">
@@ -363,9 +355,19 @@
 						<div class="bloat-row">
 							<span class="folder-icon"><Icon name="grid" size={16} /></span>
 							<div class="item-info">
-								<div class="item-name">{app.name}</div>
+								<div class="item-name">
+									{app.name}
+									{#if app.protected}
+										<Badge variant="neutral">Protected</Badge>
+									{/if}
+								</div>
 								<div class="item-path mono">{app.packageName} · {app.version}{app.publisher ? ` · ${app.publisher}` : ''}</div>
 							</div>
+							{#if app.protected}
+								<span class="count">System</span>
+							{:else}
+								<Button variant="ghost" size="sm" icon="trash" disabled={removingStore} onclick={() => (storeTarget = app)}>Remove</Button>
+							{/if}
 						</div>
 					{:else}
 						<EmptyState icon="grid" compact title="No Store packages found" description="No MSIX/Store packages are installed for this user." />
@@ -460,10 +462,22 @@
 {/if}
 
 <Dialog
+	open={storeTarget !== null}
+	title={storeTarget ? `Remove ${storeTarget.name}?` : ''}
+	message={storeTarget
+		? `${storeTarget.packageName} will be removed for your user account. Installed data for this app is removed by Windows; you can reinstall it from Microsoft Store later.${storeTarget.publisher ? ` Publisher: ${storeTarget.publisher}.` : ''}`
+		: ''}
+	confirmLabel="Remove Store app"
+	danger
+	onCancel={() => (storeTarget = null)}
+	onConfirm={confirmRemoveStore}
+/>
+
+<Dialog
 	open={bloatTarget !== null}
 	title={bloatTarget ? `Remove ${bloatTarget.displayName}?` : ''}
 	message={bloatTarget
-		? `${bloatTarget.description} This removes the app for your user account only; you can reinstall it from Microsoft Store.`
+		? `${bloatTarget.description} This removes the app for your user account; you can reinstall it from Microsoft Store. If Windows blocks removal, restart PC Cleaner as administrator and try again.`
 		: ''}
 	confirmLabel="Remove app"
 	danger
@@ -475,7 +489,7 @@
 	open={uninstallTarget !== null}
 	title={uninstallTarget ? `Uninstall ${uninstallTarget.name}?` : ''}
 	message={uninstallTarget
-		? `The application's own uninstaller will open. Follow its prompts; when it finishes, PC Cleaner scans AppData, ProgramData and Program Files for folders it left behind.${uninstallTarget.requiresAdmin ? ' This app needs administrator rights — if PC Cleaner is not elevated, restart it as administrator first.' : ''}`
+		? `The application's own uninstaller will open. Follow its prompts; when it finishes you stay on Installed apps and can review leftovers later in Leftover Finder.${uninstallTarget.requiresAdmin ? ' This app needs administrator rights — if PC Cleaner is not elevated, restart it as administrator first.' : ''}`
 		: ''}
 	confirmLabel="Run uninstaller"
 	danger

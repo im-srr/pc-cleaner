@@ -13,17 +13,12 @@ use crate::core::purge_bin::PurgeBinStore;
 use crate::jobs::Progress;
 use crate::models::*;
 
-fn dir_stats(path: &Path, progress: &Progress, phase: &str) -> Option<(u64, u64)> {
+fn dir_stats(path: &Path, progress: &Progress, _phase: &str) -> Option<(u64, u64)> {
     let mut bytes = 0u64;
     let mut files = 0u64;
-    let mut seen = 0u64;
     for entry in WalkDir::new(path).follow_links(false).into_iter() {
         if progress.is_cancelled() {
             return None;
-        }
-        seen += 1;
-        if seen % 400 == 0 {
-            progress.emit(phase, seen, None, Some(bytes), None);
         }
         let entry = match entry {
             Ok(e) => e,
@@ -124,7 +119,6 @@ fn running_process_names() -> HashSet<String> {
 
 fn browser_cache_items(progress: &Progress) -> Option<Vec<CleanupItem>> {
     let phase = "Scanning browser caches";
-    progress.phase(phase);
     let mut out = Vec::new();
     let local = local_app_data();
     let roaming = std::env::var_os("APPDATA").map(PathBuf::from);
@@ -242,7 +236,6 @@ fn browser_cache_items(progress: &Progress) -> Option<Vec<CleanupItem>> {
 
 fn temp_items(progress: &Progress) -> Option<Vec<CleanupItem>> {
     let phase = "Scanning temporary files";
-    progress.phase(phase);
     let mut out = Vec::new();
     let mut seen: HashSet<PathBuf> = HashSet::new();
     let mut roots: Vec<(PathBuf, bool)> = Vec::new();
@@ -255,12 +248,9 @@ fn temp_items(progress: &Progress) -> Option<Vec<CleanupItem>> {
             continue;
         }
         let Ok(rd) = fs::read_dir(&root) else { continue };
-        for (i, entry) in rd.flatten().enumerate() {
+        for entry in rd.flatten() {
             if progress.is_cancelled() {
                 return None;
-            }
-            if i % 50 == 0 {
-                progress.emit(phase, i as u64, None, None, Some(&root.to_string_lossy()));
             }
             let path = entry.path();
             if is_reparse_point(&path) || is_excluded(&path) || !seen.insert(path.clone()) {
@@ -334,7 +324,6 @@ fn update_items(progress: &Progress) -> Option<Vec<CleanupItem>> {
 
 fn crash_items(progress: &Progress) -> Option<Vec<CleanupItem>> {
     let phase = "Scanning crash dumps and shader caches";
-    progress.phase(phase);
     let mut out = Vec::new();
     if let Some(local) = local_app_data() {
         for (path, label, risk, admin) in [
@@ -403,8 +392,6 @@ fn crash_items(progress: &Progress) -> Option<Vec<CleanupItem>> {
 }
 
 fn privacy_items(progress: &Progress) -> Option<Vec<CleanupItem>> {
-    let phase = "Scanning recent items and jump lists";
-    progress.phase(phase);
     let mut out = Vec::new();
     let Some(appdata) = std::env::var_os("APPDATA").map(PathBuf::from) else {
         return Some(out);
@@ -420,12 +407,9 @@ fn privacy_items(progress: &Progress) -> Option<Vec<CleanupItem>> {
             continue;
         }
         let Ok(rd) = fs::read_dir(&dir) else { continue };
-        for (i, entry) in rd.flatten().enumerate() {
+        for entry in rd.flatten() {
             if progress.is_cancelled() {
                 return None;
-            }
-            if i % 50 == 0 {
-                progress.emit(phase, i as u64, None, None, Some(&dir.to_string_lossy()));
             }
             let path = entry.path();
             if !path.is_file() || is_reparse_point(&path) || is_excluded(&path) || is_file_locked(&path) {
@@ -514,6 +498,14 @@ fn push_category(
 pub fn scan(progress: &Progress) -> Vec<CleanupCategory> {
     set_exclusions_from_settings();
     let mut cats = Vec::new();
+    const SCAN_TOTAL: u64 = 6;
+    progress.emit(
+        "Scanning junk files",
+        0,
+        Some(SCAN_TOTAL),
+        None,
+        Some("System Junk — temporary files and caches"),
+    );
 
     let Some(temp) = temp_items(progress) else {
         return cats;
@@ -529,6 +521,13 @@ pub fn scan(progress: &Progress) -> Vec<CleanupCategory> {
     if progress.is_cancelled() {
         return cats;
     }
+    progress.emit(
+        "Scanning junk files",
+        1,
+        Some(SCAN_TOTAL),
+        None,
+        Some("Browser Caches"),
+    );
 
     let Some(browsers) = browser_cache_items(progress) else {
         return cats;
@@ -544,6 +543,13 @@ pub fn scan(progress: &Progress) -> Vec<CleanupCategory> {
     if progress.is_cancelled() {
         return cats;
     }
+    progress.emit(
+        "Scanning junk files",
+        2,
+        Some(SCAN_TOTAL),
+        None,
+        Some("Windows Update Cache"),
+    );
 
     let Some(update) = update_items(progress) else {
         return cats;
@@ -559,6 +565,13 @@ pub fn scan(progress: &Progress) -> Vec<CleanupCategory> {
     if progress.is_cancelled() {
         return cats;
     }
+    progress.emit(
+        "Scanning junk files",
+        3,
+        Some(SCAN_TOTAL),
+        None,
+        Some("Crash Reports & Shader Cache"),
+    );
 
     let Some(crash) = crash_items(progress) else {
         return cats;
@@ -574,6 +587,13 @@ pub fn scan(progress: &Progress) -> Vec<CleanupCategory> {
     if progress.is_cancelled() {
         return cats;
     }
+    progress.emit(
+        "Scanning junk files",
+        4,
+        Some(SCAN_TOTAL),
+        None,
+        Some("Recent Items & Jump Lists"),
+    );
 
     let Some(privacy) = privacy_items(progress) else {
         return cats;
@@ -589,6 +609,13 @@ pub fn scan(progress: &Progress) -> Vec<CleanupCategory> {
     if progress.is_cancelled() {
         return cats;
     }
+    progress.emit(
+        "Scanning junk files",
+        5,
+        Some(SCAN_TOTAL),
+        None,
+        Some("Recycle Bin"),
+    );
 
     #[cfg(windows)]
     if let Some(item) = recycle_bin_item() {

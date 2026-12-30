@@ -40,6 +40,7 @@
 	let registryIssues = $state<RegistryIssue[]>([]);
 	let scanDone = $state(false);
 	let confirmCleanOpen = $state(false);
+	let cleanJobId = $state<string | null>(null);
 
 	let systemDisk = $derived(
 		stats?.disks.find((d) => d.mountPoint.toLowerCase().startsWith('c:')) ?? stats?.disks[0] ?? null,
@@ -152,6 +153,7 @@
 		cleaning = true;
 		const items = [...safeJunkItems];
 		const jobId = newJobId();
+		cleanJobId = jobId;
 		jobs.start(jobId, 'Moving safe junk to Purge Bin');
 		try {
 			const report = await cleanCleanup(items, stats?.isAdmin ?? false, jobId);
@@ -180,6 +182,7 @@
 			toasts.error('Cleanup failed', String(e));
 		} finally {
 			jobs.finish(jobId);
+			if (cleanJobId === jobId) cleanJobId = null;
 			cleaning = false;
 		}
 	}
@@ -289,6 +292,11 @@
 {#if scanning || currentJob}
 	<div class="scan-progress">
 		<JobProgress jobId={currentJob} fallbackPhase={scanStage} onCancel={() => (cancelled = true)} />
+	</div>
+{/if}
+{#if cleaning || cleanJobId}
+	<div class="scan-progress">
+		<JobProgress jobId={cleanJobId} fallbackPhase="Moving safe junk to Purge Bin" />
 	</div>
 {/if}
 

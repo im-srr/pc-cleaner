@@ -82,6 +82,9 @@ pub struct ProcessInfo {
     pub cpu: f32,
     pub memory: u64,
     pub exe: String,
+    pub app_name: String,
+    pub is_system32: bool,
+    pub is_unnecessary: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]

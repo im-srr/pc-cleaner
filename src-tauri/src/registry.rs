@@ -180,7 +180,7 @@ pub fn scan(progress: &Progress) -> Vec<RegistryIssue> {
 
     // 1. Orphaned uninstall entries
     let phase = "Scanning uninstall entries";
-    progress.phase(phase);
+    progress.emit(phase, 0, Some(3), None, Some("orphaned uninstall entries"));
     for (hive_name, key_path) in UNINSTALL_KEYS {
         if progress.is_cancelled() {
             return issues;
@@ -189,13 +189,11 @@ pub fn scan(progress: &Progress) -> Vec<RegistryIssue> {
         let Ok(root) = hive.open_subkey(key_path) else {
             continue;
         };
-        let mut checked = 0u64;
         for sub_name in root.enum_keys().flatten() {
             if progress.is_cancelled() {
                 return issues;
             }
-            checked += 1;
-            progress.emit(phase, checked, None, None, None);
+            progress.emit(phase, 0, Some(3), None, Some(&sub_name));
             let Ok(sub) = root.open_subkey(&sub_name) else {
                 continue;
             };
@@ -240,7 +238,7 @@ pub fn scan(progress: &Progress) -> Vec<RegistryIssue> {
 
     // 2. Invalid startup entries
     let phase = "Scanning startup entries";
-    progress.phase(phase);
+    progress.emit(phase, 1, Some(3), None, Some("startup entries"));
     for (hive_name, key_path) in RUN_KEYS {
         if progress.is_cancelled() {
             return issues;
@@ -253,6 +251,7 @@ pub fn scan(progress: &Progress) -> Vec<RegistryIssue> {
             if progress.is_cancelled() {
                 return issues;
             }
+            progress.emit(phase, 1, Some(3), None, Some(&value_name));
             if is_whitelisted(hive_name, key_path, &value_name) {
                 continue;
             }
@@ -282,7 +281,7 @@ pub fn scan(progress: &Progress) -> Vec<RegistryIssue> {
 
     // 3. Orphaned App Paths
     let phase = "Scanning App Paths";
-    progress.phase(phase);
+    progress.emit(phase, 2, Some(3), None, Some("App Paths"));
     for (hive_name, key_path) in APP_PATHS {
         if progress.is_cancelled() {
             return issues;
@@ -295,6 +294,7 @@ pub fn scan(progress: &Progress) -> Vec<RegistryIssue> {
             if progress.is_cancelled() {
                 return issues;
             }
+            progress.emit(phase, 2, Some(3), None, Some(&sub_name));
             let Ok(sub) = root.open_subkey(&sub_name) else {
                 continue;
             };
@@ -363,14 +363,26 @@ fn is_valid_cleanup_key(hive_name: &str, key_path: &str, value_name: Option<&str
     })
 }
 
-pub fn clean(items: &[RegistryIssue], elevated: bool) -> CleanReport {
+pub fn clean(items: &[RegistryIssue], elevated: bool, progress: &Progress) -> CleanReport {
     let mut report = CleanReport::default();
+    let total = items.len() as u64;
 
     let mut backup: Option<(PathBuf, BackupManifest)> = None;
     let mut backed_up: HashSet<String> = HashSet::new();
     let mut any_backup = false;
 
-    for item in items {
+    for (idx, item) in items.iter().enumerate() {
+        if progress.is_cancelled() {
+            report.cancelled = true;
+            break;
+        }
+        progress.emit(
+            "Fixing registry entries",
+            idx as u64,
+            Some(total),
+            None,
+            Some(&item.label),
+        );
         if item.requires_admin && !elevated {
             report.failed_count += 1;
             report.skipped_ids.push(item.id.clone());

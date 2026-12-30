@@ -184,15 +184,19 @@ async fn scan_registry(
 async fn clean_registry(
     items: Vec<RegistryIssue>,
     is_admin: bool,
+    job_id: String,
+    app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<CleanReport, String> {
     let _ = is_admin;
     let elevated = admin::is_elevated();
+    let cancel = state.jobs.register(&job_id);
+    let progress = Progress::new(app, job_id.clone(), cancel);
     let report =
-        tauri::async_runtime::spawn_blocking(move || registry::clean(&items, elevated))
+        tauri::async_runtime::spawn_blocking(move || registry::clean(&items, elevated, &progress))
             .await
             .map_err(|e| format!("Clean failed: {e}"))?;
-    let _ = state;
+    finish_job(&state, &job_id);
     log_clean(
         "registry",
         "Fixed registry issues",
@@ -218,6 +222,25 @@ fn get_system_stats(state: State<'_, AppState>) -> Option<SystemStats> {
 #[tauri::command]
 fn get_top_processes(limit: usize, state: State<'_, AppState>) -> Vec<ProcessInfo> {
     state.monitor.processes(limit)
+}
+
+#[tauri::command]
+async fn kill_process(pid: u32, name: String) -> Result<(), String> {
+    let target_name = name.clone();
+    tauri::async_runtime::spawn_blocking(move || system::kill_process(pid, &target_name))
+        .await
+        .map_err(|e| format!("Could not stop process: {e}"))??;
+    activity::append(
+        "process",
+        &format!("Stopped process {name}"),
+        &format!("PID {pid}"),
+        0,
+        1,
+        None,
+        Vec::new(),
+    );
+    activity::trim_if_needed();
+    Ok(())
 }
 
 #[tauri::command]
@@ -297,7 +320,11 @@ fn get_settings() -> AppSettings {
 
 #[tauri::command]
 fn set_settings(settings: AppSettings, state: State<'_, AppState>) -> Result<AppSettings, String> {
+    let previous = settings::load();
     let saved = settings::save(settings)?;
+    if saved.launch_at_startup != previous.launch_at_startup {
+        settings::set_launch_at_startup(saved.launch_at_startup)?;
+    }
     state.monitor.set_interval_ms(saved.monitor_interval_ms);
     state.taskbar.configure(&saved);
     Ok(saved)
@@ -323,6 +350,7 @@ fn export_settings() -> Result<String, String> {
 #[tauri::command]
 fn import_settings(path: String, state: State<'_, AppState>) -> Result<AppSettings, String> {
     let saved = settings::import_settings(&path)?;
+    let _ = settings::set_launch_at_startup(saved.launch_at_startup);
     state.monitor.set_interval_ms(saved.monitor_interval_ms);
     state.taskbar.configure(&saved);
     activity::append(
@@ -516,13 +544,33 @@ async fn list_bloatware() -> Result<Vec<store_apps::BloatwareEntry>, String> {
 
 #[tauri::command]
 async fn remove_bloatware(package_name: String) -> Result<String, String> {
-    let name = tauri::async_runtime::spawn_blocking(move || store_apps::remove_bloatware(&package_name))
-        .await
-        .map_err(|e| format!("Bloatware removal failed: {e}"))??;
+    let name =
+        tauri::async_runtime::spawn_blocking(move || store_apps::remove_bloatware(&package_name))
+            .await
+            .map_err(|e| format!("Bloatware removal failed: {e}"))??;
     activity::append(
         "bloatware",
         &format!("Removed {name}"),
-        "Removed a preinstalled Store app (per-user, reinstallable from Microsoft Store)",
+        "Removed a preinstalled Store app for this user (reinstallable from Microsoft Store)",
+        0,
+        1,
+        None,
+        Vec::new(),
+    );
+    activity::trim_if_needed();
+    Ok(name)
+}
+
+#[tauri::command]
+async fn remove_store_app(full_name: String) -> Result<String, String> {
+    let name =
+        tauri::async_runtime::spawn_blocking(move || store_apps::remove_store_app(&full_name))
+            .await
+            .map_err(|e| format!("Store app removal failed: {e}"))??;
+    activity::append(
+        "store_app",
+        &format!("Removed Store app {name}"),
+        "Removed a Store/MSIX package for this user",
         0,
         1,
         None,
@@ -737,6 +785,7 @@ pub fn run() {
             list_installed_apps,
             get_system_stats,
             get_top_processes,
+            kill_process,
             monitor_set_active,
             job_cancel,
             list_purge_bin,
@@ -774,6 +823,7 @@ pub fn run() {
             list_store_apps,
             list_bloatware,
             remove_bloatware,
+            remove_store_app,
             scan_clutter,
             delete_clutter,
             scan_duplicates,
@@ -788,6 +838,9 @@ pub fn run() {
                 )?;
             }
             let settings = settings::load();
+            if settings.launch_at_startup {
+                let _ = settings::set_launch_at_startup(true);
+            }
             let state = app.state::<AppState>();
             state.monitor.set_interval_ms(settings.monitor_interval_ms);
             let _ = APP_HANDLE.set(app.handle().clone());
@@ -796,6 +849,9 @@ pub fn run() {
             state.taskbar.configure(&settings);
             setup_tray(app)?;
             if let Some(window) = app.get_webview_window("main") {
+                if std::env::args().any(|a| a == "--startup") && settings.taskbar_enabled {
+                    let _ = window.hide();
+                }
                 let handle = window.clone();
                 window.on_window_event(move |event| {
                     if let tauri::WindowEvent::CloseRequested { api, .. } = event {

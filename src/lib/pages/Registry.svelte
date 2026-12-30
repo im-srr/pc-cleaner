@@ -34,6 +34,7 @@
 	let selected = $state<Set<string>>(new Set());
 	let isAdmin = $state(false);
 	let fixing = $state(false);
+	let fixJobId = $state<string | null>(null);
 	let confirmOpen = $state(false);
 	let pending = $state<RegistryIssue[]>([]);
 
@@ -134,8 +135,11 @@
 		if (pending.length === 0) return;
 		fixing = true;
 		const items = pending;
+		const job = newJobId();
+		fixJobId = job;
+		jobs.start(job, 'Fixing registry entries');
 		try {
-			const report = await cleanRegistry(items, isAdmin);
+			const report = await cleanRegistry(items, isAdmin, job);
 			const removed = new Set(report.movedIds);
 			issues = issues.filter((i) => !removed.has(i.id));
 			selected = new Set();
@@ -153,6 +157,8 @@
 		} catch (e) {
 			toasts.error('Could not fix registry entries', String(e));
 		} finally {
+			jobs.finish(job);
+			if (fixJobId === job) fixJobId = null;
 			fixing = false;
 			pending = [];
 		}
@@ -232,6 +238,9 @@
 {#if tab === 'issues'}
 	{#if scanning || jobId}
 		<JobProgress {jobId} fallbackPhase="Scanning registry entries" />
+	{/if}
+	{#if fixing || fixJobId}
+		<JobProgress jobId={fixJobId} fallbackPhase="Fixing registry entries" />
 	{/if}
 
 	{#if !scanned && !scanning}

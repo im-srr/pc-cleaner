@@ -39,8 +39,8 @@ export const cleanLeftovers = (items: LeftoverItem[], jobId: string) =>
 export const scanRegistry = (jobId: string) =>
 	invoke<JobResult<RegistryIssue[]>>('scan_registry', { jobId });
 
-export const cleanRegistry = (items: RegistryIssue[], isAdmin: boolean) =>
-	invoke<CleanReport>('clean_registry', { items, isAdmin });
+export const cleanRegistry = (items: RegistryIssue[], isAdmin: boolean, jobId: string) =>
+	invoke<CleanReport>('clean_registry', { items, isAdmin, jobId });
 
 export const listInstalledApps = () => invoke<InstalledApp[]>('list_installed_apps');
 
@@ -56,6 +56,9 @@ export const getSystemStats = () => invoke<SystemStats | null>('get_system_stats
 
 export const getTopProcesses = (limit: number) =>
 	invoke<ProcessInfo[]>('get_top_processes', { limit });
+
+export const killProcess = (pid: number, name: string) =>
+	invoke<void>('kill_process', { pid, name });
 
 export const monitorSetActive = (active: boolean, intervalMs?: number, full?: boolean) =>
 	invoke<void>('monitor_set_active', { active, intervalMs, full });
@@ -108,6 +111,9 @@ export const listBloatware = () => invoke<import('./types').BloatwareEntry[]>('l
 
 export const removeBloatware = (packageName: string) =>
 	invoke<string>('remove_bloatware', { packageName });
+
+export const removeStoreApp = (fullName: string) =>
+	invoke<string>('remove_store_app', { fullName });
 
 export const listStartup = () => invoke<import('./types').StartupItem[]>('list_startup');
 

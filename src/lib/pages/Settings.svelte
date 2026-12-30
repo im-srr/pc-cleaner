@@ -497,20 +497,6 @@
 		</div>
 		<div class="setting-row">
 			<div class="label">
-				<span>Click-through</span>
-				<span class="hint">
-					On by default: hover and clicks pass through the overlay to the taskbar underneath. Turn off only if
-					you want the overlay area to intercept clicks instead.
-				</span>
-			</div>
-			<Toggle
-				checked={settings.value.taskbarClickThrough}
-				label="Click-through"
-				onChange={(v) => settings.update({ taskbarClickThrough: v })}
-			/>
-		</div>
-		<div class="setting-row">
-			<div class="label">
 				<span>Metrics</span>
 				<span class="hint">
 					Pick which metrics appear in the two rows. Missing sensors, such as GPU on older Windows builds, show
@@ -529,6 +515,35 @@
 					</div>
 				{/each}
 			</div>
+		</div>
+	</Card>
+
+	<Card>
+		<div class="section-head">
+			<div>
+				<h2>Windows startup</h2>
+				<p>Choose whether PC Cleaner opens automatically when you sign in to Windows.</p>
+			</div>
+			{#if settings.value.launchAtStartup}
+				<Badge variant="info">Enabled</Badge>
+			{:else}
+				<Badge variant="neutral">Off</Badge>
+			{/if}
+		</div>
+		<div class="setting-row">
+			<div class="label">
+				<span>Open in start-up</span>
+				<span class="hint">
+					Adds PC Cleaner to your per-user Windows startup list (HKCU Run, no administrator rights needed).
+					If the taskbar monitor is enabled, it starts quietly in the system tray. Turning this off removes the
+					startup entry.
+				</span>
+			</div>
+			<Toggle
+				checked={settings.value.launchAtStartup}
+				label="Open in start-up"
+				onChange={(v) => settings.update({ launchAtStartup: v })}
+			/>
 		</div>
 	</Card>
 
@@ -606,7 +621,7 @@
 		<div class="setting-row">
 			<div class="label">
 				<span>Export settings</span>
-				<span class="hint">Saves theme, profile, taskbar monitor, exclusions, unused-app threshold and Purge Bin retention to a new snapshot file.</span>
+				<span class="hint">Saves theme, profile, taskbar monitor, startup setting, exclusions, unused-app threshold and Purge Bin retention to a new snapshot file.</span>
 			</div>
 			<Button variant="soft" icon="download" loading={exporting} onclick={exportNow}>Export settings</Button>
 		</div>

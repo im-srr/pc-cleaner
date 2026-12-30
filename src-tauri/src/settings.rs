@@ -43,6 +43,7 @@ pub struct AppSettings {
     pub taskbar_interval_ms: u64,
     pub taskbar_click_through: bool,
     pub taskbar_metrics: TaskbarMetrics,
+    pub launch_at_startup: bool,
 }
 
 impl Default for AppSettings {
@@ -60,8 +61,40 @@ impl Default for AppSettings {
             taskbar_interval_ms: 2000,
             taskbar_click_through: true,
             taskbar_metrics: TaskbarMetrics::default(),
+            launch_at_startup: false,
         }
     }
+}
+
+pub fn startup_run_command(exe: &Path) -> String {
+    format!("\"{}\" --startup", exe.to_string_lossy())
+}
+
+/// Registers or removes the current executable under HKCU Run so PC Cleaner
+/// can optionally start with Windows (`--startup` launches quietly to tray
+/// when the taskbar monitor is enabled).
+pub fn set_launch_at_startup(enabled: bool) -> Result<(), String> {
+    use winreg::enums::{HKEY_CURRENT_USER, KEY_SET_VALUE};
+    use winreg::RegKey;
+
+    const RUN_KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+    const VALUE_NAME: &str = "PC Cleaner";
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    if enabled {
+        let exe = std::env::current_exe()
+            .map_err(|e| format!("Could not locate PC Cleaner executable: {e}"))?;
+        let command = startup_run_command(&exe);
+        let (key, _) = hkcu
+            .create_subkey(RUN_KEY)
+            .map_err(|e| format!("Could not open startup registry key: {e}"))?;
+        key.set_value(VALUE_NAME, &command)
+            .map_err(|e| format!("Could not enable Open in start-up: {e}"))?;
+    } else {
+        if let Ok(key) = hkcu.open_subkey_with_flags(RUN_KEY, KEY_SET_VALUE) {
+            let _ = key.delete_value(VALUE_NAME);
+        }
+    }
+    Ok(())
 }
 
 /// Taskbar overlay refresh intervals are limited to 1 s, 2 s and 5 s.
@@ -252,6 +285,14 @@ mod tests {
         assert_eq!(sanitize_taskbar_interval_ms(3499), 2000);
         assert_eq!(sanitize_taskbar_interval_ms(3500), 5000);
         assert_eq!(sanitize_taskbar_interval_ms(99999), 5000);
+    }
+
+    #[test]
+    fn launch_at_startup_defaults_off_and_builds_quoted_command() {
+        let settings = AppSettings::default();
+        assert!(!settings.launch_at_startup);
+        let command = startup_run_command(Path::new(r"C:\Program Files\PC Cleaner\pc-cleaner.exe"));
+        assert_eq!(command, r#""C:\Program Files\PC Cleaner\pc-cleaner.exe" --startup"#);
     }
 
     #[test]

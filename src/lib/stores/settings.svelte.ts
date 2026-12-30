@@ -13,13 +13,14 @@ const DEFAULTS: AppSettings = {
 	taskbarEnabled: false,
 	taskbarIntervalMs: 2000,
 	taskbarClickThrough: true,
-	taskbarMetrics: {
+		taskbarMetrics: {
 		showNetwork: true,
 		showCpu: true,
 		showGpu: true,
 		showMem: true,
 		showDisk: true,
 	},
+	launchAtStartup: false,
 };
 
 class SettingsStore {

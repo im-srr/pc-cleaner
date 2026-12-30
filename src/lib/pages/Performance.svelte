@@ -4,15 +4,23 @@
 	import Card from '../ui/Card.svelte';
 	import StatTile from '../ui/StatTile.svelte';
 	import Icon from '../ui/Icon.svelte';
+	import Badge from '../ui/Badge.svelte';
+	import Button from '../ui/Button.svelte';
+	import Dialog from '../ui/Dialog.svelte';
 	import SearchInput from '../ui/SearchInput.svelte';
 	import Sparkline from '../ui/Sparkline.svelte';
-	import { getSystemStats, getTopProcesses } from '../api';
+	import { getSystemStats, getTopProcesses, killProcess } from '../api';
+	import { toasts } from '../stores/toasts.svelte';
 	import { formatBytes, formatPercent, formatRate, formatUptime } from '../format';
 	import type { ProcessInfo, SystemStats } from '../types';
 
 	let stats = $state<SystemStats | null>(null);
 	let processes = $state<ProcessInfo[]>([]);
 	let processSearch = $state('');
+	let sortBy = $state<'cpu' | 'memory'>('cpu');
+	let sortDir = $state<'desc' | 'asc'>('desc');
+	let killTarget = $state<ProcessInfo | null>(null);
+	let killing = $state(false);
 	let cpuHistory = $state<number[]>([]);
 	let memHistory = $state<number[]>([]);
 
@@ -25,12 +33,53 @@
 			? processes.filter(
 					(p) =>
 						p.name.toLowerCase().includes(q) ||
+						p.appName.toLowerCase().includes(q) ||
 						p.exe.toLowerCase().includes(q) ||
 						String(p.pid).includes(q),
 				)
 			: processes;
-		return list.slice(0, 30);
+		const sorted = [...list].sort((a, b) => {
+			const av = sortBy === 'cpu' ? a.cpu : a.memory;
+			const bv = sortBy === 'cpu' ? b.cpu : b.memory;
+			const diff = sortDir === 'desc' ? bv - av : av - bv;
+			return diff !== 0 ? diff : b.cpu - a.cpu;
+		});
+		return sorted.slice(0, 30);
 	});
+
+	function setSort(key: 'cpu' | 'memory') {
+		if (sortBy === key) {
+			sortDir = sortDir === 'desc' ? 'asc' : 'desc';
+		} else {
+			sortBy = key;
+			sortDir = 'desc';
+		}
+	}
+
+	async function refreshProcesses() {
+		try {
+			const next = await getTopProcesses(150);
+			processes = next;
+		} catch {
+			// ignore transient sampler errors
+		}
+	}
+
+	async function confirmKill() {
+		const proc = killTarget;
+		killTarget = null;
+		if (!proc || killing) return;
+		killing = true;
+		try {
+			await killProcess(proc.pid, proc.name);
+			toasts.success(`Stopped ${proc.name}`, `PID ${proc.pid} was terminated.`);
+			await refreshProcesses();
+		} catch (e) {
+			toasts.error('Could not stop process', String(e));
+		} finally {
+			killing = false;
+		}
+	}
 
 	onMount(() => {
 		let alive = true;
@@ -48,7 +97,7 @@
 		};
 		const loadProcesses = async () => {
 			try {
-				const next = await getTopProcesses(60);
+				const next = await getTopProcesses(150);
 				if (alive) processes = next;
 			} catch {
 				// ignore
@@ -212,23 +261,52 @@
 			<div class="proc-row header">
 				<span>PID</span>
 				<span>Process</span>
-				<span class="right">CPU</span>
-				<span class="right">Memory</span>
+				<button type="button" class="sort-btn right" onclick={() => setSort('cpu')} title={`Sort by CPU (${sortBy === 'cpu' && sortDir === 'desc' ? 'ascending next' : 'descending next'})`}>
+					CPU {#if sortBy === 'cpu'}<span class="sort-arrow">{sortDir === 'desc' ? '▼' : '▲'}</span>{/if}
+				</button>
+				<button type="button" class="sort-btn right" onclick={() => setSort('memory')} title={`Sort by memory (${sortBy === 'memory' && sortDir === 'desc' ? 'ascending next' : 'descending next'})`}>
+					Memory {#if sortBy === 'memory'}<span class="sort-arrow">{sortDir === 'desc' ? '▼' : '▲'}</span>{/if}
+				</button>
 				<span>Path</span>
+				<span class="right">Action</span>
 			</div>
 			{#each filteredProcesses as proc (proc.pid)}
 				<div class="proc-row">
 					<span class="mono muted">{proc.pid}</span>
-					<span class="proc-name">{proc.name}</span>
+					<div class="proc-main">
+						<span class="proc-name">{proc.name}</span>
+						<span class="proc-app" title={proc.exe}>
+							{proc.appName || proc.name}
+							{#if proc.isSystem32}<Badge variant="caution">System32</Badge>{/if}
+							{#if proc.isUnnecessary}<Badge variant="neutral">Possibly unnecessary</Badge>{/if}
+						</span>
+					</div>
 					<span class={`right tabular${proc.cpu > 50 ? ' hot' : ''}`}>{formatPercent(proc.cpu)}</span>
 					<span class="right tabular">{formatBytes(proc.memory)}</span>
 					<span class="proc-exe mono" title={proc.exe}>{proc.exe || '—'}</span>
+					<span class="right">
+						<Button variant="ghost" size="sm" icon="cleanup" disabled={killing} onclick={() => (killTarget = proc)}>Stop</Button>
+					</span>
 				</div>
 			{:else}
 				<div class="proc-empty">No processes match your filter.</div>
 			{/each}
 		</div>
 	</Card>
+
+	<Dialog
+		open={killTarget !== null}
+		title={killTarget ? `Stop ${killTarget.name}?` : ''}
+		message={killTarget
+			? killTarget.isSystem32
+				? `This is a Windows System32 process (${killTarget.appName || killTarget.name}). Stopping it can crash Windows features or apps, close your session, or make the system unstable until you restart. Only continue if you know what this process does and you accept that risk.`
+				: `${killTarget.appName || killTarget.name} (PID ${killTarget.pid}) will be terminated immediately. Unsaved work in this application may be lost.${killTarget.isUnnecessary ? ' It is an optional background app listed as possibly unnecessary.' : ''}`
+			: ''}
+		confirmLabel={killTarget?.isSystem32 ? 'Stop System32 process anyway' : 'Stop process'}
+		danger
+		onCancel={() => (killTarget = null)}
+		onConfirm={confirmKill}
+	/>
 {/if}
 
 <style>
@@ -474,7 +552,7 @@
 
 	.proc-row {
 		display: grid;
-		grid-template-columns: 70px minmax(0, 1.1fr) 70px 90px minmax(0, 2fr);
+		grid-template-columns: 64px minmax(0, 1.6fr) 78px 92px minmax(0, 1.2fr) 64px;
 		gap: 12px;
 		align-items: center;
 		padding: 8px 18px;
@@ -507,6 +585,50 @@
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
+	}
+
+	.proc-main {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		min-width: 0;
+	}
+
+	.proc-app {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		font-size: var(--text-small);
+		color: var(--text-3);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		min-width: 0;
+	}
+
+	.sort-btn {
+		appearance: none;
+		background: none;
+		border: none;
+		padding: 0;
+		color: inherit;
+		font: inherit;
+		letter-spacing: inherit;
+		text-transform: inherit;
+		cursor: pointer;
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		justify-content: flex-end;
+	}
+
+	.sort-btn:hover {
+		color: var(--text);
+	}
+
+	.sort-arrow {
+		font-size: 9px;
+		color: var(--accent);
 	}
 
 	.proc-exe {

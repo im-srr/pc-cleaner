@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
@@ -35,6 +36,7 @@ struct Monitor {
     gpus: Vec<GpuInfo>,
     gpus_loaded: bool,
     is_admin: bool,
+    app_names: HashMap<String, String>,
 }
 
 fn round1(v: f32) -> f32 {
@@ -55,6 +57,7 @@ impl Monitor {
             gpus: Vec::new(),
             gpus_loaded: false,
             is_admin: is_elevated(),
+            app_names: HashMap::new(),
         }
     }
 
@@ -168,20 +171,42 @@ impl Monitor {
         };
 
         let processes: Vec<ProcessInfo> = if full {
-            self.sys
+            let mut cache = std::mem::take(&mut self.app_names);
+            let list = self
+                .sys
                 .processes()
                 .values()
-                .map(|p| ProcessInfo {
-                    pid: p.pid().as_u32(),
-                    name: p.name().to_string_lossy().to_string(),
-                    cpu: round1(p.cpu_usage()),
-                    memory: p.memory(),
-                    exe: p
+                .map(|p| {
+                    let exe = p
                         .exe()
                         .map(|e| e.to_string_lossy().to_string())
-                        .unwrap_or_default(),
+                        .unwrap_or_default();
+                    let name = p.name().to_string_lossy().to_string();
+                    let key = exe.to_ascii_lowercase();
+                    let app_name = if !key.is_empty() {
+                        cache
+                            .entry(key)
+                            .or_insert_with(|| resolve_app_name(&exe, &name))
+                            .clone()
+                    } else {
+                        resolve_app_name(&exe, &name)
+                    };
+                    let is_system32 = is_system32_path(&exe, &name);
+                    let is_unnecessary = !is_system32 && is_unnecessary_process(&name, &exe);
+                    ProcessInfo {
+                        pid: p.pid().as_u32(),
+                        name,
+                        cpu: round1(p.cpu_usage()),
+                        memory: p.memory(),
+                        exe,
+                        app_name,
+                        is_system32,
+                        is_unnecessary,
+                    }
                 })
-                .collect()
+                .collect();
+            self.app_names = cache;
+            list
         } else {
             Vec::new()
         };
@@ -365,7 +390,190 @@ fn detect_gpus() -> Vec<GpuInfo> {
     out
 }
 
+#[cfg(windows)]
+fn shell_display_name(exe: &str) -> Option<String> {
+    use windows::core::PCWSTR;
+    use windows::Win32::UI::Shell::{SHGetFileInfoW, SHFILEINFOW, SHGFI_DISPLAYNAME};
+    let wide: Vec<u16> = exe.encode_utf16().chain(std::iter::once(0)).collect();
+    let mut info = SHFILEINFOW::default();
+    let res = unsafe {
+        SHGetFileInfoW(
+            PCWSTR::from_raw(wide.as_ptr()),
+            Default::default(),
+            Some(&mut info),
+            std::mem::size_of::<SHFILEINFOW>() as u32,
+            SHGFI_DISPLAYNAME,
+        )
+    };
+    if res == 0 {
+        return None;
+    }
+    let len = info
+        .szDisplayName
+        .iter()
+        .position(|&c| c == 0)
+        .unwrap_or(info.szDisplayName.len());
+    let text = String::from_utf16_lossy(&info.szDisplayName[..len])
+        .trim()
+        .to_string();
+    if text.is_empty() {
+        None
+    } else {
+        Some(text)
+    }
+}
+
+fn friendly_stem(name: &str) -> String {
+    let stem = name.strip_suffix(".exe").or_else(|| name.strip_suffix(".EXE")).unwrap_or(name);
+    let stem = stem.trim();
+    if stem.is_empty() {
+        return name.to_string();
+    }
+    let mut chars = stem.chars();
+    match chars.next() {
+        Some(first) => format!("{}{}", first.to_uppercase(), chars.as_str()),
+        None => stem.to_string(),
+    }
+}
+
+pub fn resolve_app_name(exe: &str, process_name: &str) -> String {
+    #[cfg(windows)]
+    if !exe.is_empty() {
+        let file_name = std::path::Path::new(exe)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("");
+        if let Some(display) = shell_display_name(exe) {
+            if !display.eq_ignore_ascii_case(file_name)
+                && !display.eq_ignore_ascii_case(process_name)
+            {
+                return display;
+            }
+        }
+    }
+    let _ = exe;
+    friendly_stem(process_name)
+}
+
+pub fn is_system32_path(exe: &str, process_name: &str) -> bool {
+    let lower_exe = exe.replace('/', "\\").to_ascii_lowercase();
+    if !lower_exe.is_empty()
+        && (lower_exe.contains("\\windows\\system32\\")
+            || lower_exe.contains("\\windows\\syswow64\\"))
+    {
+        return true;
+    }
+    if exe.is_empty() {
+        let lower = process_name.to_ascii_lowercase();
+        return matches!(
+            lower.as_str(),
+            "system"
+                | "system idle process"
+                | "smss.exe"
+                | "csrss.exe"
+                | "wininit.exe"
+                | "winlogon.exe"
+                | "services.exe"
+                | "lsass.exe"
+                | "svchost.exe"
+                | "dwm.exe"
+                | "explorer.exe"
+                | "fontdrvhost.exe"
+                | "registry"
+                | "memory compression"
+        );
+    }
+    false
+}
+
+/// Curated optional/background apps that are commonly safe to close when you
+/// are not using them. Never applied to System32 processes.
+pub fn is_unnecessary_process(process_name: &str, exe: &str) -> bool {
+    if is_system32_path(exe, process_name) {
+        return false;
+    }
+    let lower = process_name.to_ascii_lowercase();
+    matches!(
+        lower.as_str(),
+        "onedrive.exe"
+            | "phoneexperiencehost.exe"
+            | "yourphone.exe"
+            | "skypeapp.exe"
+            | "skypebackgroundhost.exe"
+            | "cortana.exe"
+            | "widgets.exe"
+            | "widgetservice.exe"
+            | "gamebar.exe"
+            | "xboxgamebarwidgets.exe"
+            | "xboxapp.exe"
+            | "teams.exe"
+            | "ms-teams.exe"
+            | "spotify.exe"
+            | "ituneshelper.exe"
+            | "bonjour.exe"
+            | "adobecollabsync.exe"
+    )
+}
+
+#[cfg(windows)]
+pub fn kill_process(pid: u32, name: &str) -> Result<(), String> {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{
+        GetCurrentProcessId, OpenProcess, TerminateProcess, PROCESS_TERMINATE,
+    };
+
+    if pid == 0 || pid == 4 || pid == unsafe { GetCurrentProcessId() } {
+        return Err("Refusing to stop a critical or PC Cleaner's own process.".into());
+    }
+    let handle = unsafe { OpenProcess(PROCESS_TERMINATE, false, pid) }.map_err(|e| {
+        format!(
+            "Windows denied access to stop {name} (PID {pid}). It may be protected or need administrator rights: {e}"
+        )
+    })?;
+    let result = unsafe { TerminateProcess(handle, 1) };
+    unsafe {
+        let _ = CloseHandle(handle);
+    }
+    result.map_err(|e| format!("Could not stop {name} (PID {pid}): {e}"))
+}
+
+#[cfg(not(windows))]
+pub fn kill_process(_pid: u32, _name: &str) -> Result<(), String> {
+    Err("Process termination is only supported on Windows".into())
+}
+
 #[cfg(not(windows))]
 fn detect_gpus() -> Vec<GpuInfo> {
     Vec::new()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn classifies_system32_and_optional_processes() {
+        assert!(is_system32_path(
+            "C:\\Windows\\System32\\svchost.exe",
+            "svchost.exe"
+        ));
+        assert!(is_system32_path(
+            "C:\\WINDOWS\\SysWOW64\\notepad.exe",
+            "notepad.exe"
+        ));
+        assert!(!is_system32_path(
+            "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+            "chrome.exe"
+        ));
+        assert!(is_unnecessary_process("OneDrive.exe", "C:\\Program Files\\Microsoft OneDrive\\OneDrive.exe"));
+        assert!(!is_unnecessary_process("svchost.exe", "C:\\Windows\\System32\\svchost.exe"));
+        assert!(!is_unnecessary_process("chrome.exe", "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"));
+    }
+
+    #[test]
+    fn refuses_critical_or_own_pid() {
+        assert!(kill_process(0, "system").is_err());
+        assert!(kill_process(4, "System").is_err());
+        assert!(kill_process(std::process::id(), "pc-cleaner.exe").is_err());
+    }
 }

@@ -31,7 +31,9 @@ impl TaskbarConfig {
         Self {
             enabled: settings.taskbar_enabled,
             interval_ms: sanitize_taskbar_interval_ms(settings.taskbar_interval_ms),
-            click_through: settings.taskbar_click_through,
+            // Click-through is the fixed behavior; the setting is kept only
+            // for JSON compatibility with older settings files.
+            click_through: true,
             metrics: settings.taskbar_metrics.clone(),
         }
     }
@@ -2981,7 +2983,7 @@ mod tests {
         let config = TaskbarConfig::from_settings(&settings);
         assert!(config.enabled);
         assert_eq!(config.interval_ms, 5000);
-        assert!(!config.click_through);
+        assert!(config.click_through, "click-through is fixed on; legacy setting ignored");
         assert!(!config.metrics.show_gpu);
         assert!(config.metrics.show_cpu);
     }

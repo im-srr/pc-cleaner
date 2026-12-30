@@ -847,7 +847,19 @@ pub fn delete(items: &[ClutterDeleteItem], progress: &Progress) -> CleanReport {
             report.cancelled = true;
             break;
         }
-        progress.emit("Moving clutter to Purge Bin", i as u64, Some(total), Some(report.freed_bytes), None);
+        progress.emit(
+            "Moving clutter to Purge Bin",
+            i as u64,
+            Some(total),
+            Some(report.freed_bytes),
+            Some(
+                &Path::new(&item.path)
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .map(|s| s.to_string())
+                    .unwrap_or_else(|| item.path.clone()),
+            ),
+        );
         let path = match allowed_delete_target(item) {
             Ok(p) => p,
             Err(e) => {

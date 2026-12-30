@@ -59,6 +59,9 @@ export interface ProcessInfo {
 	cpu: number;
 	memory: number;
 	exe: string;
+	appName: string;
+	isSystem32: boolean;
+	isUnnecessary: boolean;
 }
 
 export interface CleanupItem {
@@ -167,6 +170,7 @@ export interface AppSettings {
 	taskbarIntervalMs: number;
 	taskbarClickThrough: boolean;
 	taskbarMetrics: TaskbarMetrics;
+	launchAtStartup: boolean;
 }
 
 export interface ProfileInfo {
@@ -215,6 +219,7 @@ export interface StoreApp {
 	fullName: string;
 	publisher: string;
 	version: string;
+	protected: boolean;
 }
 
 export interface BloatwareEntry {

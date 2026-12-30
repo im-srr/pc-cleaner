@@ -8,6 +8,7 @@ export interface ProgressEvent {
 	total: number | null;
 	bytes: number | null;
 	message: string | null;
+	startedAt: number;
 }
 
 class JobsStore {
@@ -17,14 +18,29 @@ class JobsStore {
 	async init() {
 		if (this.unlisten) return;
 		this.unlisten = await listen<ProgressEvent>('job://progress', (event) => {
-			this.active = { ...this.active, [event.payload.jobId]: event.payload };
+			const existing = this.active[event.payload.jobId];
+			this.active = {
+				...this.active,
+				[event.payload.jobId]: {
+					...event.payload,
+					startedAt: existing?.startedAt ?? Date.now(),
+				},
+			};
 		});
 	}
 
 	start(jobId: string, phase = 'Starting') {
 		this.active = {
 			...this.active,
-			[jobId]: { jobId, phase, current: 0, total: null, bytes: null, message: null },
+			[jobId]: {
+				jobId,
+				phase,
+				current: 0,
+				total: null,
+				bytes: null,
+				message: null,
+				startedAt: Date.now(),
+			},
 		};
 	}
 
@@ -39,6 +55,7 @@ class JobsStore {
 				total,
 				bytes: existing?.bytes ?? null,
 				message: existing?.message ?? null,
+				startedAt: existing?.startedAt ?? Date.now(),
 			},
 		};
 	}

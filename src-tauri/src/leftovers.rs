@@ -164,17 +164,12 @@ fn is_system_folder(norm: &str) -> bool {
     )
 }
 
-fn dir_stats(path: &Path, progress: &Progress, phase: &str) -> Option<(u64, u64)> {
+fn dir_stats(path: &Path, progress: &Progress, _phase: &str) -> Option<(u64, u64)> {
     let mut bytes = 0u64;
     let mut files = 0u64;
-    let mut seen = 0u64;
     for entry in WalkDir::new(path).follow_links(false).into_iter() {
         if progress.is_cancelled() {
             return None;
-        }
-        seen += 1;
-        if seen % 500 == 0 {
-            progress.emit(phase, seen, None, Some(bytes), None);
         }
         let entry = match entry {
             Ok(e) => e,
@@ -386,35 +381,32 @@ impl OwnedIndex {
 
 pub fn scan_leftovers(progress: &Progress) -> Vec<LeftoverItem> {
     set_exclusions_from_settings();
-    progress.phase("Reading installed applications");
+    progress.emit("Reading installed applications", 0, Some(1), None, Some("installed apps"));
     let apps = list_installed_apps();
     let owned = OwnedIndex::from_apps(&apps);
 
     let mut out: Vec<LeftoverItem> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
+    let roots = scan_roots();
+    let total_roots = roots.len().max(1) as u64;
 
-    for (root_label, root_path) in scan_roots() {
+    for (idx, (root_label, root_path)) in roots.into_iter().enumerate() {
         if progress.is_cancelled() {
             break;
         }
         let phase = format!("Scanning {root_label}");
-        progress.phase(&phase);
+        progress.emit(&phase, idx as u64, Some(total_roots + 1), None, Some(&root_label));
         let Ok(rd) = fs::read_dir(&root_path) else {
             continue;
         };
-        let mut count = 0u64;
         for entry in rd.flatten() {
             if progress.is_cancelled() {
                 break;
             }
-            count += 1;
-            progress.emit(&phase, count, None, None, Some(&root_label));
             let path = entry.path();
-            if !path.is_dir() || is_reparse_point(&path) || is_excluded(&path) {
-                continue;
-            }
             let name = entry.file_name().to_string_lossy().to_string();
-            if name.starts_with('.') || name.starts_with('$') {
+            progress.emit(&phase, idx as u64 + 1, Some(total_roots + 1), None, Some(&name));
+            if !path.is_dir() || is_reparse_point(&path) || is_excluded(&path) {
                 continue;
             }
             let norm = normalize(&name);
