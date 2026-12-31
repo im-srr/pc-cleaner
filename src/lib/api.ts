@@ -157,3 +157,6 @@ export const probeUpdateAsset = (url: string) =>
 export const exportSettings = () => invoke<string>('export_settings');
 
 export const importSettings = (path: string) => invoke<AppSettings>('import_settings', { path });
+
+export const getAppIcon = (path: string) =>
+	invoke<string | null>('get_app_icon', { path });

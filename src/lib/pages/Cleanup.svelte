@@ -22,6 +22,7 @@
 		browsers: 'globe',
 		update: 'refresh',
 		crash: 'alert',
+		quick_access: 'folder',
 		recycle: 'restore',
 	};
 

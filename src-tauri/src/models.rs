@@ -85,6 +85,10 @@ pub struct ProcessInfo {
     pub app_name: String,
     pub is_system32: bool,
     pub is_unnecessary: bool,
+    pub is_important: bool,
+    pub description: String,
+    pub disk_bps: u64,
+    pub network_bps: u64,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]

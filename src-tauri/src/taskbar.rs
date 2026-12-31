@@ -719,7 +719,6 @@ mod platform {
     use windows::Win32::UI::Accessibility::{
         SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK,
     };
-    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_RBUTTON};
     use windows::Win32::UI::WindowsAndMessaging::{
         AppendMenuW, CreateWindowExW, CreatePopupMenu, DefWindowProcW, DestroyMenu, DestroyWindow,
         DispatchMessageW, EnumChildWindows, FindWindowExW, FindWindowW, GetClassNameW,
@@ -733,7 +732,8 @@ mod platform {
         SM_CYSCREEN, SWP_NOACTIVATE, SW_HIDE, SW_SHOWNOACTIVATE, TRACK_POPUP_MENU_FLAGS,
         TPM_LEFTALIGN, TPM_RETURNCMD, TPM_RIGHTBUTTON, TPM_TOPALIGN, ULW_ALPHA, WINEVENT_OUTOFCONTEXT,
         WINEVENT_SKIPOWNPROCESS, WM_APP, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_ERASEBKGND,
-        WM_MOUSEACTIVATE, WM_NCHITTEST, WM_PAINT, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SETCURSOR,
+        WM_MOUSEACTIVATE, WM_NCHITTEST, WM_PAINT, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_RBUTTONDOWN,
+        WM_RBUTTONUP, WM_SETCURSOR,
         WM_SETTINGCHANGE, WM_THEMECHANGED, WNDCLASSW, WNDCLASS_STYLES, WS_EX_LAYERED,
         WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_MAXIMIZE, WS_POPUP, GWLP_USERDATA,
         GWL_EXSTYLE, GWL_STYLE, HTCLIENT, HTTRANSPARENT,
@@ -1000,15 +1000,9 @@ mod platform {
                     return LRESULT(1);
                 }
                 WM_NCHITTEST => {
-                    if ctx.click_through.load(Ordering::Relaxed) {
-                        // Hover and left-clicks stay click-through, but a right
-                        // click is captured so the overlay can show its menu.
-                        let right_down =
-                            (unsafe { GetAsyncKeyState(VK_RBUTTON.0 as i32) } as u16 & 0x8000) != 0;
-                        if !right_down {
-                            return LRESULT(HTTRANSPARENT as isize);
-                        }
-                    }
+                    // The monitor panel is an interactive strip in the
+                    // otherwise empty taskbar area: right-click opens its menu
+                    // and left clicks are safely ignored by the window.
                     return LRESULT(HTCLIENT as isize);
                 }
                 WM_RBUTTONUP => {
@@ -1016,6 +1010,7 @@ mod platform {
                     return LRESULT(0);
                 }
                 WM_RBUTTONDOWN => return LRESULT(0),
+                WM_LBUTTONDOWN | WM_LBUTTONUP => return LRESULT(0),
                 WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
                 WM_ERASEBKGND | WM_PAINT => return LRESULT(0),
                 WM_DISPLAYCHANGE => {

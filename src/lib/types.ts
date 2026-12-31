@@ -62,6 +62,10 @@ export interface ProcessInfo {
 	appName: string;
 	isSystem32: boolean;
 	isUnnecessary: boolean;
+	isImportant: boolean;
+	description: string;
+	diskBps: number;
+	networkBps: number;
 }
 
 export interface CleanupItem {

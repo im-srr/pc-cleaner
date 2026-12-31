@@ -37,6 +37,8 @@ struct Monitor {
     gpus_loaded: bool,
     is_admin: bool,
     app_names: HashMap<String, String>,
+    last_process_sample: Option<Instant>,
+    last_io_other: HashMap<u32, u64>,
 }
 
 fn round1(v: f32) -> f32 {
@@ -58,6 +60,8 @@ impl Monitor {
             gpus_loaded: false,
             is_admin: is_elevated(),
             app_names: HashMap::new(),
+            last_process_sample: None,
+            last_io_other: HashMap::new(),
         }
     }
 
@@ -171,12 +175,20 @@ impl Monitor {
         };
 
         let processes: Vec<ProcessInfo> = if full {
+            let process_now = Instant::now();
+            let dt = self
+                .last_process_sample
+                .map(|t| process_now.duration_since(t).as_secs_f64().max(0.001))
+                .unwrap_or(1.0);
+            self.last_process_sample = Some(process_now);
             let mut cache = std::mem::take(&mut self.app_names);
-            let list = self
+            let mut prev_io = std::mem::take(&mut self.last_io_other);
+            let mut next_io: HashMap<u32, u64> = HashMap::new();            let list = self
                 .sys
                 .processes()
                 .values()
                 .map(|p| {
+                    let pid = p.pid().as_u32();
                     let exe = p
                         .exe()
                         .map(|e| e.to_string_lossy().to_string())
@@ -193,8 +205,20 @@ impl Monitor {
                     };
                     let is_system32 = is_system32_path(&exe, &name);
                     let is_unnecessary = !is_system32 && is_unnecessary_process(&name, &exe);
+                    let (is_important, description) = process_importance(&name, &exe, &app_name);
+                    let usage = p.disk_usage();
+                    let disk_bps = ((usage.read_bytes.saturating_add(usage.written_bytes)) as f64
+                        / dt) as u64;
+                    let network_bps = match other_io_total(pid) {
+                        Some(total) => {
+                            next_io.insert(pid, total);
+                            let delta = total.saturating_sub(prev_io.get(&pid).copied().unwrap_or(total));
+                            (delta as f64 / dt) as u64
+                        }
+                        None => 0,
+                    };
                     ProcessInfo {
-                        pid: p.pid().as_u32(),
+                        pid,
                         name,
                         cpu: round1(p.cpu_usage()),
                         memory: p.memory(),
@@ -202,10 +226,15 @@ impl Monitor {
                         app_name,
                         is_system32,
                         is_unnecessary,
+                        is_important,
+                        description,
+                        disk_bps,
+                        network_bps,
                     }
                 })
                 .collect();
             self.app_names = cache;
+            self.last_io_other = next_io;
             list
         } else {
             Vec::new()
@@ -515,21 +544,127 @@ pub fn is_unnecessary_process(process_name: &str, exe: &str) -> bool {
     )
 }
 
+pub fn process_importance(name: &str, exe: &str, app_name: &str) -> (bool, String) {
+    let lower = name.to_ascii_lowercase();
+    let desc: Option<(&str, &str)> = match lower.as_str() {
+        "smss.exe" => Some(("Windows Session Manager — creates new sessions and manages paging files.", "important")),
+        "csrss.exe" => Some(("Client Server Runtime Process — manages the Windows console and user-mode subsystems.", "important")),
+        "wininit.exe" => Some(("Windows Start-up Application — initializes services and the Windows session.", "important")),
+        "winlogon.exe" => Some(("Windows Logon Application — handles sign-in, lock screen and desktop sessions.", "important")),
+        "services.exe" => Some(("Service Control Manager — starts, stops and manages Windows services.", "important")),
+        "lsass.exe" => Some(("Local Security Authority — authenticates users and enforces security policy.", "important")),
+        "svchost.exe" => Some(("Service Host — runs one or more shared Windows background services.", "important")),
+        "dwm.exe" => Some(("Desktop Window Manager — draws Windows composition, animations and transparency.", "important")),
+        "explorer.exe" => Some(("Windows Explorer — taskbar, Start menu, desktop and File Explorer shell.", "important")),
+        "fontdrvhost.exe" => Some(("Windows Font Driver Host — renders fonts for system and apps.", "important")),
+        "system" => Some(("Windows System (kernel) process — core OS memory and I/O management.", "important")),
+        "registry" => Some(("System registry hive process — keeps registry hives loaded.", "important")),
+        "memory compression" => Some(("Compresses inactive RAM pages to reduce memory pressure.", "important")),
+        "taskmgr.exe" => Some(("Windows Task Manager — Windows process and performance monitor.", "important")),
+        "searchhost.exe" | "searchapp.exe" => Some(("Windows Search — taskbar search box and search indexing UI.", "important")),
+        "pc-cleaner.exe" => Some(("PC Cleaner — this application.", "important")),
+        "onedrive.exe" => Some(("Microsoft OneDrive — cloud file sync client; optional until you use it.", "optional")),
+        "phoneexperiencehost.exe" | "yourphone.exe" => Some(("Phone Link — connects Android/iOS phones to Windows; optional.", "optional")),
+        "skypeapp.exe" | "skypebackgroundhost.exe" => Some(("Skype — optional communications app.", "optional")),
+        "cortana.exe" => Some(("Cortana — optional voice assistant.", "optional")),
+        "widgets.exe" | "widgetservice.exe" => Some(("Windows Widgets — optional news/weather widgets host.", "optional")),
+        "gamebar.exe" | "xboxgamebarwidgets.exe" | "xboxapp.exe" => Some(("Xbox Game Bar / Xbox — optional gaming overlay.", "optional")),
+        "teams.exe" | "ms-teams.exe" => Some(("Microsoft Teams — optional collaboration app.", "optional")),
+        "spotify.exe" => Some(("Spotify — optional music streaming app.", "optional")),
+        _ => None,
+    };
+    if let Some((text, kind)) = desc {
+        return (kind == "important", text.to_string());
+    }
+    if is_system32_path(exe, name) {
+        return (
+            false,
+            "Windows System32 process — part of Windows background services; stopping it can affect system features.".into(),
+        );
+    }
+    if is_unnecessary_process(name, exe) {
+        return (
+            false,
+            "Optional background app — commonly safe to close when you are not using it.".into(),
+        );
+    }
+    (
+        false,
+        format!("Application process for {}.", if app_name.trim().is_empty() { name } else { app_name }),
+    )
+}
+
 #[cfg(windows)]
-pub fn kill_process(pid: u32, name: &str) -> Result<(), String> {
+fn other_io_total(pid: u32) -> Option<u64> {
     use windows::Win32::Foundation::CloseHandle;
     use windows::Win32::System::Threading::{
-        GetCurrentProcessId, OpenProcess, TerminateProcess, PROCESS_TERMINATE,
+        GetProcessIoCounters, OpenProcess, IO_COUNTERS, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?;
+    let mut counters = IO_COUNTERS::default();
+    let ok = unsafe { GetProcessIoCounters(handle, &mut counters) }.is_ok();
+    unsafe {
+        let _ = CloseHandle(handle);
+    }
+    if ok {
+        Some(counters.OtherTransferCount)
+    } else {
+        None
+    }
+}
+
+#[cfg(not(windows))]
+fn other_io_total(_pid: u32) -> Option<u64> {
+    None
+}
+
+#[cfg(windows)]
+pub fn kill_process(pid: u32, name: &str) -> Result<(), String> {
+    use windows::core::PWSTR;
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{
+        GetCurrentProcessId, OpenProcess, QueryFullProcessImageNameW, TerminateProcess,
+        PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE,
     };
 
     if pid == 0 || pid == 4 || pid == unsafe { GetCurrentProcessId() } {
         return Err("Refusing to stop a critical or PC Cleaner's own process.".into());
     }
-    let handle = unsafe { OpenProcess(PROCESS_TERMINATE, false, pid) }.map_err(|e| {
+    let handle = unsafe {
+        OpenProcess(
+            PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION,
+            false,
+            pid,
+        )
+    }
+    .map_err(|e| {
         format!(
             "Windows denied access to stop {name} (PID {pid}). It may be protected or need administrator rights: {e}"
         )
     })?;
+    let mut path_buffer = [0u16; 1024];
+    let mut path_len = path_buffer.len() as u32;
+    let query_ok = unsafe {
+        QueryFullProcessImageNameW(
+            handle,
+            PROCESS_NAME_WIN32,
+            PWSTR(path_buffer.as_mut_ptr()),
+            &mut path_len,
+        )
+    }
+    .is_ok();
+    if query_ok {
+        let path = String::from_utf16_lossy(&path_buffer[..path_len as usize]);
+        if is_system32_path(&path, name) {
+            unsafe {
+                let _ = CloseHandle(handle);
+            }
+            return Err(
+                "PC Cleaner refuses to stop Windows System32 processes. They are protected because stopping them can crash Windows features or make the system unstable."
+                    .into(),
+            );
+        }
+    }
     let result = unsafe { TerminateProcess(handle, 1) };
     unsafe {
         let _ = CloseHandle(handle);
@@ -568,6 +703,11 @@ mod tests {
         assert!(is_unnecessary_process("OneDrive.exe", "C:\\Program Files\\Microsoft OneDrive\\OneDrive.exe"));
         assert!(!is_unnecessary_process("svchost.exe", "C:\\Windows\\System32\\svchost.exe"));
         assert!(!is_unnecessary_process("chrome.exe", "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"));
+        let (important, desc) = process_importance("svchost.exe", "C:\\Windows\\System32\\svchost.exe", "Service Host");
+        assert!(important);
+        assert!(desc.to_lowercase().contains("service"));
+        let (important_sys, _) = process_importance("notepad.exe", "C:\\Windows\\System32\\notepad.exe", "Notepad");
+        assert!(!important_sys);
     }
 
     #[test]

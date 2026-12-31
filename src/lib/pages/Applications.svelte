@@ -11,6 +11,7 @@
 	import SegmentedControl from '../ui/SegmentedControl.svelte';
 	import JobProgress from '../ui/JobProgress.svelte';
 	import Dialog from '../ui/Dialog.svelte';
+	import AppIcon from '../ui/AppIcon.svelte';
 	import { cleanLeftovers, listBloatware, listInstalledApps, listStoreApps, newJobId, removeBloatware, removeStoreApp, scanLeftovers, uninstallApp } from '../api';
 	import { jobs } from '../stores/jobs.svelte';
 	import { toasts } from '../stores/toasts.svelte';
@@ -283,7 +284,7 @@
 				{#each filteredApps as app (app.id)}
 					<div class="table-row">
 						<div class="app-name">
-							<span class="app-mark"><Icon name="apps" size={15} /></span>
+							<span class="app-mark"><AppIcon path={app.displayIcon || app.installLocation} size={18} fallback="apps" /></span>
 							<div class="app-text">
 								<span class="name">
 									{app.name}

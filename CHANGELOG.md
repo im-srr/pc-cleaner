@@ -2,6 +2,21 @@
 
 All notable changes to PC Cleaner are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.8.0] - 2026-12-30
+
+### Added
+
+- **Cleanup → Quick Access Links** category: Explorer Quick Access pinned/recent `.lnk` shortcuts (Desktop, Downloads, custom pinned folders) are now listed separately from Jump Lists with a caution/Review badge so Smart Care will not auto-clean them; deletion only removes the shortcut, not the folder it points to. Cleanup scan now uses 7 stages.
+- **Performance process table upgraded toward Task Manager UX**: executable icons fetched natively via Shell/icon extraction and cached as PNG data URLs; **Important** badge for critical Windows processes (System, smss, csrss, wininit, winlogon, services, lsass, svchost, dwm, explorer, fontdrvhost, Search, Task Manager, etc.); **Disk** (per-process I/O bytes/sec) and **Network** (per-process Windows I/O-other delta, approximate) columns; PID moved into the Process subtitle; hover/focus info tooltips (`i` dots) on Important / System32 / Possibly unnecessary badges explaining what the process does and whether it is optional.
+- **Applications Installed apps now show app icons** from the executable/DisplayIcon via the native icon pipeline (cached; safe fallback icon).
+- System32 Stop protection: Stop button disabled for System32 processes in Performance and backend `kill_process` refuses System32 images (verifies via `QueryFullProcessImageNameW`), in addition to critical/self PID rejection.
+- Confirmation dialogs remain for all deletions; process kill warning and Store/bloatware removal warnings are in place.
+
+### Fixed
+
+- **Taskbar monitor right-click restored**: the overlay panel is now always hit-testable (intercepts its own area in the empty taskbar strip) and handles right-click directly for the Check for updates / Help / About / Exit menu; no longer relies on click-through hit-test tricks. Left clicks on the panel are safely ignored.
+- System32 process termination is blocked server-side and in UI.
+
 ## [0.7.0] - 2026-12-30
 
 ### Added

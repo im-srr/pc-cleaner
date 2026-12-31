@@ -9,6 +9,7 @@
 	import Dialog from '../ui/Dialog.svelte';
 	import SearchInput from '../ui/SearchInput.svelte';
 	import Sparkline from '../ui/Sparkline.svelte';
+	import AppIcon from '../ui/AppIcon.svelte';
 	import { getSystemStats, getTopProcesses, killProcess } from '../api';
 	import { toasts } from '../stores/toasts.svelte';
 	import { formatBytes, formatPercent, formatRate, formatUptime } from '../format';
@@ -69,6 +70,10 @@
 		const proc = killTarget;
 		killTarget = null;
 		if (!proc || killing) return;
+		if (proc.isSystem32) {
+			toasts.warning('Protected process', 'Windows System32 processes cannot be stopped from PC Cleaner.');
+			return;
+		}
 		killing = true;
 		try {
 			await killProcess(proc.pid, proc.name);
@@ -79,6 +84,20 @@
 		} finally {
 			killing = false;
 		}
+	}
+
+	function formatDiskRate(bytesPerSec: number): string {
+		if (!bytesPerSec || bytesPerSec < 1) return '0 MB/s';
+		const mb = bytesPerSec / (1024 * 1024);
+		if (mb >= 1) return `${mb.toFixed(1)} MB/s`;
+		return `${Math.max(1, Math.round(bytesPerSec / 1024))} KB/s`;
+	}
+
+	function formatNetworkRate(bytesPerSec: number): string {
+		const bits = (bytesPerSec || 0) * 8;
+		if (bits >= 1_000_000) return `${(bits / 1_000_000).toFixed(1)} Mbps`;
+		if (bits >= 1000) return `${Math.round(bits / 1000)} Kbps`;
+		return '0 Mbps';
 	}
 
 	onMount(() => {
@@ -259,7 +278,6 @@
 		</div>
 		<div class="proc-table">
 			<div class="proc-row header">
-				<span>PID</span>
 				<span>Process</span>
 				<button type="button" class="sort-btn right" onclick={() => setSort('cpu')} title={`Sort by CPU (${sortBy === 'cpu' && sortDir === 'desc' ? 'ascending next' : 'descending next'})`}>
 					CPU {#if sortBy === 'cpu'}<span class="sort-arrow">{sortDir === 'desc' ? '▼' : '▲'}</span>{/if}
@@ -267,25 +285,50 @@
 				<button type="button" class="sort-btn right" onclick={() => setSort('memory')} title={`Sort by memory (${sortBy === 'memory' && sortDir === 'desc' ? 'ascending next' : 'descending next'})`}>
 					Memory {#if sortBy === 'memory'}<span class="sort-arrow">{sortDir === 'desc' ? '▼' : '▲'}</span>{/if}
 				</button>
-				<span>Path</span>
+				<span class="right">Disk</span>
+				<span class="right">Network</span>
 				<span class="right">Action</span>
 			</div>
 			{#each filteredProcesses as proc (proc.pid)}
 				<div class="proc-row">
-					<span class="mono muted">{proc.pid}</span>
-					<div class="proc-main">
-						<span class="proc-name">{proc.name}</span>
-						<span class="proc-app" title={proc.exe}>
-							{proc.appName || proc.name}
-							{#if proc.isSystem32}<Badge variant="caution">System32</Badge>{/if}
-							{#if proc.isUnnecessary}<Badge variant="neutral">Possibly unnecessary</Badge>{/if}
-						</span>
+					<div class="proc-identity">
+						<AppIcon path={proc.exe} size={22} fallback="apps" />
+						<div class="proc-main">
+							<span class="proc-name">{proc.name}</span>
+							<span class="proc-sub" title={proc.exe}>
+								{proc.appName || proc.name} · PID {proc.pid}
+								{#if proc.isImportant}
+									<button type="button" class="proc-badge tip" data-tip={proc.description} aria-label={`Important process: ${proc.description}`}>
+										<Badge variant="info">Important</Badge>
+										<span class="tip-dot" aria-hidden="true">i</span>
+									</button>
+								{/if}
+								{#if proc.isSystem32}
+									<button type="button" class="proc-badge tip" data-tip={proc.description} aria-label={`System32 process: ${proc.description}`}>
+										<Badge variant="caution">System32</Badge>
+										<span class="tip-dot" aria-hidden="true">i</span>
+									</button>
+								{/if}
+								{#if proc.isUnnecessary}
+									<button type="button" class="proc-badge tip" data-tip={proc.description} aria-label={`Optional process: ${proc.description}`}>
+										<Badge variant="neutral">Possibly unnecessary</Badge>
+										<span class="tip-dot" aria-hidden="true">i</span>
+									</button>
+								{/if}
+								{#if proc.exe && !proc.isImportant && !proc.isSystem32 && !proc.isUnnecessary}
+									<span class="proc-path">{proc.exe}</span>
+								{/if}
+							</span>
+						</div>
 					</div>
 					<span class={`right tabular${proc.cpu > 50 ? ' hot' : ''}`}>{formatPercent(proc.cpu)}</span>
 					<span class="right tabular">{formatBytes(proc.memory)}</span>
-					<span class="proc-exe mono" title={proc.exe}>{proc.exe || '—'}</span>
+					<span class="right tabular">{formatDiskRate(proc.diskBps)}</span>
+					<span class="right tabular">{formatNetworkRate(proc.networkBps)}</span>
 					<span class="right">
-						<Button variant="ghost" size="sm" icon="cleanup" disabled={killing} onclick={() => (killTarget = proc)}>Stop</Button>
+						<span class="tip-wrap" data-tip={proc.isSystem32 ? 'Windows System32 processes are protected and cannot be stopped from PC Cleaner.' : 'Stop this process'}>
+							<Button variant="ghost" size="sm" icon="cleanup" disabled={killing || proc.isSystem32} onclick={() => (killTarget = proc)}>Stop</Button>
+						</span>
 					</span>
 				</div>
 			{:else}
@@ -298,11 +341,9 @@
 		open={killTarget !== null}
 		title={killTarget ? `Stop ${killTarget.name}?` : ''}
 		message={killTarget
-			? killTarget.isSystem32
-				? `This is a Windows System32 process (${killTarget.appName || killTarget.name}). Stopping it can crash Windows features or apps, close your session, or make the system unstable until you restart. Only continue if you know what this process does and you accept that risk.`
-				: `${killTarget.appName || killTarget.name} (PID ${killTarget.pid}) will be terminated immediately. Unsaved work in this application may be lost.${killTarget.isUnnecessary ? ' It is an optional background app listed as possibly unnecessary.' : ''}`
+			? `${killTarget.appName || killTarget.name} (PID ${killTarget.pid}) will be terminated immediately. Unsaved work in this application may be lost.${killTarget.isUnnecessary ? ' It is an optional background app listed as possibly unnecessary.' : ''}`
 			: ''}
-		confirmLabel={killTarget?.isSystem32 ? 'Stop System32 process anyway' : 'Stop process'}
+		confirmLabel="Stop process"
 		danger
 		onCancel={() => (killTarget = null)}
 		onConfirm={confirmKill}
@@ -552,8 +593,8 @@
 
 	.proc-row {
 		display: grid;
-		grid-template-columns: 64px minmax(0, 1.6fr) 78px 92px minmax(0, 1.2fr) 64px;
-		gap: 12px;
+		grid-template-columns: minmax(0, 2.4fr) 70px 88px 82px 82px 64px;
+		gap: 10px;
 		align-items: center;
 		padding: 8px 18px;
 		border-bottom: 1px solid var(--hairline);
@@ -594,16 +635,107 @@
 		min-width: 0;
 	}
 
-	.proc-app {
+	.proc-identity {
 		display: flex;
 		align-items: center;
-		gap: 6px;
+		gap: 9px;
+		min-width: 0;
+	}
+
+	.proc-sub {
+		display: flex;
+		align-items: center;
+		gap: 5px;
 		font-size: var(--text-small);
 		color: var(--text-3);
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		min-width: 0;
+	}
+
+	.proc-path {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		opacity: 0.8;
+	}
+
+	.proc-badge {
+		display: inline-flex;
+		align-items: center;
+		gap: 3px;
+		position: relative;
+		flex-shrink: 0;
+		appearance: none;
+		background: none;
+		border: none;
+		padding: 0;
+		font: inherit;
+		color: inherit;
+		cursor: help;
+	}
+
+	.proc-badge:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+		border-radius: 6px;
+	}
+
+	.tip-dot {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 13px;
+		height: 13px;
+		border-radius: 50%;
+		border: 1px solid var(--hairline-strong);
+		font-size: 9px;
+		font-weight: 700;
+		color: var(--text-3);
+		cursor: help;
+		flex-shrink: 0;
+	}
+
+	.tip,
+	.tip-wrap {
+		position: relative;
+	}
+
+	.tip::after,
+	.tip-wrap::after {
+		content: attr(data-tip);
+		position: absolute;
+		bottom: calc(100% + 8px);
+		left: 50%;
+		transform: translateX(-50%) translateY(4px);
+		width: max-content;
+		max-width: 300px;
+		padding: 7px 9px;
+		border-radius: 8px;
+		background: #0d1522;
+		color: #eef4fb;
+		font-size: 11px;
+		font-weight: 500;
+		line-height: 1.45;
+		text-transform: none;
+		letter-spacing: 0;
+		white-space: normal;
+		text-align: left;
+		box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+		border: 1px solid var(--hairline-strong);
+		opacity: 0;
+		visibility: hidden;
+		pointer-events: none;
+		transition: opacity 0.14s ease, transform 0.14s ease;
+		z-index: 20;
+	}
+
+	.tip:hover::after,
+	.tip:focus-visible::after,
+	.tip:focus-within::after,
+	.tip-wrap:hover::after {		opacity: 1;
+		visibility: visible;
+		transform: translateX(-50%) translateY(0);
 	}
 
 	.sort-btn {

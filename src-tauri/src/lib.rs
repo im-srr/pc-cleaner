@@ -9,6 +9,7 @@ mod cleanup;
 mod clutter;
 mod core;
 mod jobs;
+mod icons;
 mod leftovers;
 mod models;
 mod profile;
@@ -311,6 +312,13 @@ fn empty_purge_bin() -> CleanReport {
 fn prune_purge_bin() -> CleanReport {
     let days = settings::load().purge_bin_retention_days;
     PurgeBinStore::load().prune_older_than(days)
+}
+
+#[tauri::command]
+async fn get_app_icon(path: String) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || icons::icon_data_url(&path))
+        .await
+        .map_err(|e| format!("Could not load icon: {e}"))
 }
 
 #[tauri::command]
@@ -795,6 +803,7 @@ pub fn run() {
             prune_purge_bin,
             get_settings,
             set_settings,
+            get_app_icon,
             taskbar_configure,
             export_settings,
             import_settings,

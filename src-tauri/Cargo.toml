@@ -1,6 +1,6 @@
 [package]
 name = "pc-cleaner"
-version = "0.7.0"
+version = "0.8.0"
 description = "PC Cleaner - System monitor and cleanup utility"
 authors = ["Rasel"]
 license = "MIT"
@@ -26,6 +26,8 @@ winreg = "0.52"
 walkdir = "2"
 uuid = { version = "1", features = ["v4", "serde"] }
 dunce = "1.0"
+image = { version = "0.25", default-features = false, features = ["png"] }
+base64 = "0.22"
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.60", features = [

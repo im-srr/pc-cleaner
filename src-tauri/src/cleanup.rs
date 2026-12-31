@@ -391,6 +391,55 @@ fn crash_items(progress: &Progress) -> Option<Vec<CleanupItem>> {
     Some(out)
 }
 
+fn quick_access_items(progress: &Progress) -> Option<Vec<CleanupItem>> {
+    let mut out = Vec::new();
+    let Some(appdata) = std::env::var_os("APPDATA").map(PathBuf::from) else {
+        return Some(out);
+    };
+    let recent = appdata.join("Microsoft").join("Windows").join("Recent");
+    if !recent.is_dir() || is_reparse_point(&recent) {
+        return Some(out);
+    }
+    let Ok(rd) = fs::read_dir(&recent) else {
+        return Some(out);
+    };
+    for entry in rd.flatten() {
+        if progress.is_cancelled() {
+            return None;
+        }
+        let path = entry.path();
+        if !path.is_file() || is_reparse_point(&path) || is_excluded(&path) {
+            continue;
+        }
+        let name = entry.file_name().to_string_lossy().to_string();
+        if !name.to_lowercase().ends_with(".lnk") {
+            continue;
+        }
+        // Skip shortcuts held open by Explorer/other apps instead of listing
+        // unavoidable cleanup failures.
+        if is_file_locked(&path) {
+            continue;
+        }
+        let bytes = entry.metadata().map(|m| m.len()).unwrap_or(0);
+        if bytes == 0 {
+            continue;
+        }
+        let label = name.trim_end_matches(".lnk").trim_end_matches(".LNK").to_string();
+        out.push(make_item(
+            &path,
+            format!("Quick Access / recent shortcut — {label}"),
+            bytes,
+            false,
+            "quick_access",
+            "caution",
+            false,
+            "path",
+        ));
+    }
+    out.sort_by(|a, b| a.label.cmp(&b.label));
+    Some(out)
+}
+
 fn privacy_items(progress: &Progress) -> Option<Vec<CleanupItem>> {
     let mut out = Vec::new();
     let Some(appdata) = std::env::var_os("APPDATA").map(PathBuf::from) else {
@@ -398,7 +447,6 @@ fn privacy_items(progress: &Progress) -> Option<Vec<CleanupItem>> {
     };
     let recent = appdata.join("Microsoft").join("Windows").join("Recent");
     let dirs = [
-        recent.clone(),
         recent.join("AutomaticDestinations"),
         recent.join("CustomDestinations"),
     ];
@@ -498,7 +546,7 @@ fn push_category(
 pub fn scan(progress: &Progress) -> Vec<CleanupCategory> {
     set_exclusions_from_settings();
     let mut cats = Vec::new();
-    const SCAN_TOTAL: u64 = 6;
+    const SCAN_TOTAL: u64 = 7;
     progress.emit(
         "Scanning junk files",
         0,
@@ -548,6 +596,27 @@ pub fn scan(progress: &Progress) -> Vec<CleanupCategory> {
         2,
         Some(SCAN_TOTAL),
         None,
+        Some("Quick Access shortcuts"),
+    );
+    let Some(quick_access) = quick_access_items(progress) else {
+        return cats;
+    };
+    push_category(
+        &mut cats,
+        "quick_access",
+        "Quick Access Links",
+        "Pinned/recent shortcuts from Explorer Quick Access (pinned folders like Desktop or Downloads, and recent .lnk shortcuts). Review carefully — deleting removes the sidebar pin/shortcut, not the target folder",
+        "folder",
+        quick_access,
+    );
+    if progress.is_cancelled() {
+        return cats;
+    }
+    progress.emit(
+        "Scanning junk files",
+        3,
+        Some(SCAN_TOTAL),
+        None,
         Some("Windows Update Cache"),
     );
 
@@ -567,7 +636,7 @@ pub fn scan(progress: &Progress) -> Vec<CleanupCategory> {
     }
     progress.emit(
         "Scanning junk files",
-        3,
+        4,
         Some(SCAN_TOTAL),
         None,
         Some("Crash Reports & Shader Cache"),
@@ -589,10 +658,10 @@ pub fn scan(progress: &Progress) -> Vec<CleanupCategory> {
     }
     progress.emit(
         "Scanning junk files",
-        4,
+        5,
         Some(SCAN_TOTAL),
         None,
-        Some("Recent Items & Jump Lists"),
+        Some("Jump Lists (Automatic/Custom Destinations)"),
     );
 
     let Some(privacy) = privacy_items(progress) else {
@@ -602,7 +671,7 @@ pub fn scan(progress: &Progress) -> Vec<CleanupCategory> {
         &mut cats,
         "privacy",
         "Recent Items & Jump Lists",
-        "Shortcuts Windows keeps for recently opened files and apps; rebuilt automatically as you use Windows",
+        "Explorer Jump List databases Windows rebuilds automatically as you use apps (separate from Quick Access shortcuts)",
         "clock",
         privacy,
     );
@@ -611,7 +680,7 @@ pub fn scan(progress: &Progress) -> Vec<CleanupCategory> {
     }
     progress.emit(
         "Scanning junk files",
-        5,
+        6,
         Some(SCAN_TOTAL),
         None,
         Some("Recycle Bin"),
@@ -664,7 +733,7 @@ fn allowed_roots_for_category(category: &str) -> Vec<PathBuf> {
                     .join("Cache"),
             );
         }
-        "privacy" => {
+        "quick_access" | "privacy" => {
             if let Some(a) = std::env::var_os("APPDATA").map(PathBuf::from) {
                 let recent = a.join("Microsoft").join("Windows").join("Recent");
                 roots.push(recent.clone());
@@ -708,6 +777,9 @@ fn is_allowed_cleanup_target(item: &CleanupItem) -> bool {
         .unwrap_or("")
         .to_lowercase();
     if item.category == "browsers" && !matches!(leaf.as_str(), "cache" | "code cache" | "gpucache" | "cache2") {
+        return false;
+    }
+    if item.category == "quick_access" && !leaf.ends_with(".lnk") {
         return false;
     }
     roots
