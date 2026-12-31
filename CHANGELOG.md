@@ -2,6 +2,12 @@
 
 All notable changes to PC Cleaner are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.9.1] - 2026-12-31
+
+### Changed
+
+- **Give Star on GitHub button restyled:** black rounded GitHub-style button with the Octocat mark and white "Give Star on GitHub" text, sized to 24 px height to fit cleanly in the 28 px status bar (no clipping), aligned with the version badge.
+
 ## [0.9.0] - 2026-12-31
 
 ### Added
