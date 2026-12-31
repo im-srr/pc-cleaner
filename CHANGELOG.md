@@ -2,6 +2,19 @@
 
 All notable changes to PC Cleaner are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.9.0] - 2026-12-31
+
+### Added
+
+- **Taskbar monitor right-click → Open app:** the overlay/tray menu now has Open app at the top, bringing the PC Cleaner window to the front.
+- **Automatic administrator launch:** normal PC Cleaner launches now request elevation immediately (native `ShellExecuteExW` `runas` relaunch; the old process exits). The quiet `--startup` logon launch remains non-elevated so Windows logon is not blocked by a UAC prompt.
+- **GitHub download counter:** the sidebar footer (next to Administrator status) shows total downloads across GitHub Releases, fetched via native WinHTTP from the GitHub API and cached for 10 minutes. No child processes.
+- **Update push notifications:** background native check shortly after launch and every 6 hours shows a Windows tray balloon/toast when a newer version is available, once per version (remembered in `%APPDATA%\PC-Cleaner\update-notified.txt`); the message points to Settings → Check for updates.
+- **Suggested unnecessary processes:** expanded native list + heuristic (OneDrive, Phone Link, Skype, Cortana, Widgets, Xbox Game Bar, Teams, Spotify, Adobe ARM/CC helpers, Google/Edge updaters/crash helpers, Java/Bonjour/iTunes/Dropbox updaters, generic `*updater.exe` / `*crashhandler.exe` / `*crashreporter.exe` outside System32). Badge renamed **Suggested unnecessary** with hover info explaining why it is suggested.
+- **Star on GitHub** button in the bottom-right status bar opens the repository.
+- **Service-kill caution + recovery guide:** stopping a process flagged as a Windows service / important component now shows a stronger caution dialog with the process role, and after stopping shows a recovery steps dialog (services.msc Start service, restart `explorer.exe` via Task Manager, sign out/reboot). System32 Stop remains disabled and refused server-side.
+- App launch now auto-elevates; app icons and performance features from v0.8.0 retained.
+
 ## [0.8.0] - 2026-12-30
 
 ### Added

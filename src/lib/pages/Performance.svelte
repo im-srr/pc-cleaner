@@ -22,6 +22,7 @@
 	let sortDir = $state<'desc' | 'asc'>('desc');
 	let killTarget = $state<ProcessInfo | null>(null);
 	let killing = $state(false);
+	let recoveryTarget = $state<ProcessInfo | null>(null);
 	let cpuHistory = $state<number[]>([]);
 	let memHistory = $state<number[]>([]);
 
@@ -66,6 +67,27 @@
 		}
 	}
 
+	function isServiceLike(proc: ProcessInfo): boolean {
+		if (proc.isSystem32) return true;
+		const name = proc.name.toLowerCase();
+		const desc = proc.description.toLowerCase();
+		return (
+			proc.isImportant ||
+			name.includes('service') ||
+			name.endsWith('svc.exe') ||
+			name.includes('daemon') ||
+			desc.includes('service')
+		);
+	}
+
+	function recoveryMessage(proc: ProcessInfo | null): string {
+		if (!proc) return '';
+		return `If ${proc.appName || proc.name} (PID ${proc.pid}) was needed, do not worry — most Windows services restart on reboot. To recover now:
+1. Press Win+R, type services.msc and press Enter, find the service and click Start (set Startup type back to Automatic if it was changed).
+2. If Windows Explorer/desktop/taskbar disappeared, press Ctrl+Shift+Esc → File → Run new task → type explorer.exe → Enter.
+3. If audio, network or other Windows features still fail, sign out or restart Windows — stopped services start again automatically.`;
+	}
+
 	async function confirmKill() {
 		const proc = killTarget;
 		killTarget = null;
@@ -78,6 +100,7 @@
 		try {
 			await killProcess(proc.pid, proc.name);
 			toasts.success(`Stopped ${proc.name}`, `PID ${proc.pid} was terminated.`);
+			if (isServiceLike(proc)) recoveryTarget = proc;
 			await refreshProcesses();
 		} catch (e) {
 			toasts.error('Could not stop process', String(e));
@@ -310,8 +333,8 @@
 									</button>
 								{/if}
 								{#if proc.isUnnecessary}
-									<button type="button" class="proc-badge tip" data-tip={proc.description} aria-label={`Optional process: ${proc.description}`}>
-										<Badge variant="neutral">Possibly unnecessary</Badge>
+									<button type="button" class="proc-badge tip" data-tip={proc.description} aria-label={`Suggested unnecessary process: ${proc.description}`}>
+										<Badge variant="neutral">Suggested unnecessary</Badge>
 										<span class="tip-dot" aria-hidden="true">i</span>
 									</button>
 								{/if}
@@ -339,14 +362,25 @@
 
 	<Dialog
 		open={killTarget !== null}
-		title={killTarget ? `Stop ${killTarget.name}?` : ''}
+		title={killTarget ? `${isServiceLike(killTarget) ? 'Stop service/important process' : 'Stop process'}: ${killTarget.name}?` : ''}
 		message={killTarget
-			? `${killTarget.appName || killTarget.name} (PID ${killTarget.pid}) will be terminated immediately. Unsaved work in this application may be lost.${killTarget.isUnnecessary ? ' It is an optional background app listed as possibly unnecessary.' : ''}`
+			? isServiceLike(killTarget)
+				? `Caution: ${killTarget.appName || killTarget.name} (PID ${killTarget.pid}) looks like a Windows service or important system component. Stopping it can break Windows features, network/audio/security or open apps until it is restarted. Only continue if you are sure.${killTarget.description ? ` ${killTarget.description}` : ''}`
+				: `${killTarget.appName || killTarget.name} (PID ${killTarget.pid}) will be terminated immediately. Unsaved work in this application may be lost.${killTarget.isUnnecessary ? ' It is an optional background app/updater suggested to close.' : ''}`
 			: ''}
-		confirmLabel="Stop process"
+		confirmLabel={killTarget && isServiceLike(killTarget) ? 'Stop anyway' : 'Stop process'}
 		danger
 		onCancel={() => (killTarget = null)}
 		onConfirm={confirmKill}
+	/>
+
+	<Dialog
+		open={recoveryTarget !== null}
+		title="Process stopped — how to recover if needed"
+		message={recoveryMessage(recoveryTarget)}
+		confirmLabel="Got it"
+		onCancel={() => (recoveryTarget = null)}
+		onConfirm={() => (recoveryTarget = null)}
 	/>
 {/if}
 

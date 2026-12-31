@@ -11,6 +11,7 @@ mod core;
 mod jobs;
 mod icons;
 mod leftovers;
+mod notify;
 mod models;
 mod profile;
 mod registry;
@@ -405,6 +406,11 @@ async fn check_updates() -> Result<updates::UpdateInfo, String> {
 }
 
 #[tauri::command]
+async fn github_stats() -> Result<updates::GithubStats, String> {
+    updates::github_stats_async().await
+}
+
+#[tauri::command]
 async fn probe_update_asset(url: String) -> Result<Option<u64>, String> {
     tauri::async_runtime::spawn_blocking(move || updates::probe_asset_size(&url))
         .await
@@ -414,6 +420,11 @@ async fn probe_update_asset(url: String) -> Result<Option<u64>, String> {
 #[tauri::command]
 fn open_releases() -> Result<(), String> {
     admin::shell_open("https://github.com/im-srr/pc-cleaner/releases/latest")
+}
+
+#[tauri::command]
+fn open_repo() -> Result<(), String> {
+    admin::shell_open("https://github.com/im-srr/pc-cleaner")
 }
 
 #[tauri::command]
@@ -697,12 +708,19 @@ pub fn handle_menu_action(action: &str) {
 
 pub fn handle_overlay_menu_action(id: usize) {
     let action = match id {
-        1 => "update",
-        2 => "help",
-        3 => "about",
-        4 => "quit",
+        1 => "open",
+        2 => "update",
+        3 => "help",
+        4 => "about",
+        5 => "quit",
         _ => return,
     };
+    if action == "open" {
+        if let Some(app) = APP_HANDLE.get() {
+            show_main_window(app);
+        }
+        return;
+    }
     handle_menu_action(action);
 }
 
@@ -779,6 +797,15 @@ fn setup_tray(app: &mut tauri::App) -> tauri::Result<()> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Normal launches start elevated directly (UAC); the optional quiet
+    // `--startup` launch stays non-elevated so Windows logon is not blocked by
+    // a UAC prompt while the taskbar monitor comes up.
+    let is_startup_launch = std::env::args().any(|a| a == "--startup");
+    if !is_startup_launch && !admin::is_elevated() {
+        if admin::relaunch_elevated_current().is_ok() {
+            return;
+        }
+    }
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
@@ -815,8 +842,10 @@ pub fn run() {
             restore_registry_backup,
             admin_status,
             check_updates,
+            github_stats,
             probe_update_asset,
             open_releases,
+            open_repo,
             open_data_folder,
             list_startup,
             set_startup_enabled,
@@ -857,6 +886,33 @@ pub fn run() {
             // stored settings; otherwise the taskbar worker stays idle.
             state.taskbar.configure(&settings);
             setup_tray(app)?;
+            // Update push notification: check shortly after launch and then
+            // every 6 hours using native WinHTTP; show a Windows tray balloon
+            // once per new version.
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(6));
+                loop {
+                    if let Ok(stats) = updates::github_stats_sync() {
+                        if stats.update_available {
+                            if let Some(latest) = stats.latest.as_deref() {
+                                if updates::should_notify_version(latest) {
+                                    let body = format!(
+                                        "PC Cleaner v{latest} is available (you have v{}). Open PC Cleaner → Settings → Check for updates to install it.",
+                                        env!("CARGO_PKG_VERSION")
+                                    );
+                                    if notify::show_balloon_notification(
+                                        "PC Cleaner update available",
+                                        &body,
+                                    ) {
+                                        updates::mark_notified_version(latest);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    std::thread::sleep(std::time::Duration::from_secs(6 * 3600));
+                }
+            });
             if let Some(window) = app.get_webview_window("main") {
                 if std::env::args().any(|a| a == "--startup") && settings.taskbar_enabled {
                     let _ = window.hide();

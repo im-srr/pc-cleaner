@@ -34,7 +34,7 @@ pub fn is_elevated() -> bool {
 }
 
 #[cfg(windows)]
-pub fn restart_elevated(app: &AppHandle) -> Result<(), String> {
+pub fn relaunch_elevated_current() -> Result<(), String> {
     use std::mem::size_of;
     use windows::core::PCWSTR;
     use windows::Win32::UI::Shell::{ShellExecuteExW, SHELLEXECUTEINFOW};
@@ -47,7 +47,6 @@ pub fn restart_elevated(app: &AppHandle) -> Result<(), String> {
         .encode_utf16()
         .chain(std::iter::once(0))
         .collect();
-
     unsafe {
         let mut info: SHELLEXECUTEINFOW = std::mem::zeroed();
         info.cbSize = size_of::<SHELLEXECUTEINFOW>() as u32;
@@ -60,6 +59,17 @@ pub fn restart_elevated(app: &AppHandle) -> Result<(), String> {
             return Err("Administrator relaunch was cancelled or failed".to_string());
         }
     }
+    Ok(())
+}
+
+#[cfg(not(windows))]
+pub fn relaunch_elevated_current() -> Result<(), String> {
+    Err("Not supported on this platform".into())
+}
+
+#[cfg(windows)]
+pub fn restart_elevated(app: &AppHandle) -> Result<(), String> {
+    relaunch_elevated_current()?;
     app.exit(0);
     Ok(())
 }

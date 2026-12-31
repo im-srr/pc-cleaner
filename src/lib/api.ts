@@ -103,6 +103,8 @@ export const adminStatus = () => invoke<boolean>('admin_status');
 
 export const openReleases = () => invoke<void>('open_releases');
 
+export const openRepo = () => invoke<void>('open_repo');
+
 export const openDataFolder = () => invoke<void>('open_data_folder');
 
 export const listStoreApps = () => invoke<import('./types').StoreApp[]>('list_store_apps');
@@ -150,6 +152,8 @@ export const setPowerPlan = (plan: 'balanced' | 'high_performance' | 'power_save
 export const revertAllTweaks = () => invoke<void>('revert_all_tweaks');
 
 export const checkUpdates = () => invoke<import('./types').UpdateInfo>('check_updates');
+
+export const githubStats = () => invoke<import('./types').GithubStats>('github_stats');
 
 export const probeUpdateAsset = (url: string) =>
 	invoke<number | null>('probe_update_asset', { url });

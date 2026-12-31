@@ -6,7 +6,7 @@
 	import ToastStack from './lib/ui/ToastStack.svelte';
 	import { settings } from './lib/stores/settings.svelte';
 	import { jobs } from './lib/stores/jobs.svelte';
-	import { adminStatus, monitorSetActive, restartElevated } from './lib/api';
+	import { adminStatus, githubStats, monitorSetActive, openRepo, restartElevated } from './lib/api';
 	import { toasts } from './lib/stores/toasts.svelte';
 	import type { PageId } from './lib/types';
 
@@ -50,6 +50,7 @@
 	let isAdmin = $state(false);
 	let ready = $state(false);
 	let autoUpdateCheck = $state(false);
+	let downloads = $state<number | null>(null);
 
 	let activeJob = $derived(Object.values(jobs.active)[0]);
 	let activeJobPct = $derived(
@@ -120,6 +121,11 @@
 			}
 			if (!disposed) ready = true;
 			await measureIndicator();
+			githubStats()
+				.then((stats) => {
+					if (!disposed) downloads = stats.downloads;
+				})
+				.catch(() => {});
 		})();
 
 		const observer = new ResizeObserver(() => measureIndicator());
@@ -186,6 +192,10 @@
 				<span class={`dot${isAdmin ? ' admin' : ''}`}></span>
 				<span>{isAdmin ? 'Administrator' : 'Standard user'}</span>
 			</div>
+			<span class="foot-downloads" title="Total downloads of PC Cleaner GitHub releases">
+				<Icon name="download" size={12} />
+				<span>{downloads !== null ? downloads.toLocaleString() : '—'}</span>
+			</span>
 		</div>
 	</aside>
 
@@ -256,6 +266,15 @@
 				{/if}
 			</div>
 			<div class="sb-right">
+				<button
+					type="button"
+					class="star-btn"
+					title="Open the PC Cleaner GitHub repository and give it a star"
+					onclick={() => openRepo().catch((e) => toasts.error('Could not open GitHub', String(e)))}
+				>
+					<Icon name="star" size={13} />
+					<span>Star on GitHub</span>
+				</button>
 				<span class="mono">v{__APP_VERSION__}</span>
 			</div>
 		</footer>
@@ -388,6 +407,56 @@
 	.sidebar-foot {
 		padding: 12px 16px;
 		border-top: 1px solid var(--hairline);
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+	}
+
+	.sb-right {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+	}
+
+	.star-btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		padding: 4px 9px;
+		border-radius: 999px;
+		border: 1px solid var(--hairline-strong);
+		background: var(--surface-2);
+		color: var(--text-2);
+		font-size: var(--text-caption);
+		font-weight: 500;
+		cursor: pointer;
+		transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+	}
+
+	.star-btn:hover {
+		color: var(--text);
+		border-color: var(--accent);
+		background: var(--accent-soft);
+	}
+
+	.star-btn :global(svg) {
+		color: var(--warning);
+	}
+
+	.star-btn:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+	}
+
+	.foot-downloads {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		font-size: var(--text-caption);
+		color: var(--text-3);
+		white-space: nowrap;
+		font-variant-numeric: tabular-nums;
 	}
 
 	.foot-status {
@@ -584,6 +653,10 @@
 			display: flex;
 			justify-content: center;
 			padding: 12px 8px;
+		}
+
+		.foot-downloads {
+			display: none;
 		}
 
 		.page {

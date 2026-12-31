@@ -541,7 +541,25 @@ pub fn is_unnecessary_process(process_name: &str, exe: &str) -> bool {
             | "ituneshelper.exe"
             | "bonjour.exe"
             | "adobecollabsync.exe"
-    )
+            | "adobearm.exe"
+            | "adobeipcbroker.exe"
+            | "ccxprocess.exe"
+            | "creative cloud.exe"
+            | "microsoftedgeupdate.exe"
+            | "googleupdate.exe"
+            | "googlecrashhandler.exe"
+            | "googlecrashhandler64.exe"
+            | "jusched.exe"
+            | "juched.exe"
+            | "dropboxupdate.exe"
+            | "msedgewebview2.exe.update"
+            | "opera_autoupdate.exe"
+            | "wondersharehelper.exe"
+    ) || lower.ends_with("updater.exe")
+        || lower.ends_with("update.exe")
+        || lower.ends_with("crashhandler.exe")
+        || lower.ends_with("crashhandler64.exe")
+        || lower.ends_with("crashreporter.exe")
 }
 
 pub fn process_importance(name: &str, exe: &str, app_name: &str) -> (bool, String) {
@@ -571,6 +589,13 @@ pub fn process_importance(name: &str, exe: &str, app_name: &str) -> (bool, Strin
         "gamebar.exe" | "xboxgamebarwidgets.exe" | "xboxapp.exe" => Some(("Xbox Game Bar / Xbox — optional gaming overlay.", "optional")),
         "teams.exe" | "ms-teams.exe" => Some(("Microsoft Teams — optional collaboration app.", "optional")),
         "spotify.exe" => Some(("Spotify — optional music streaming app.", "optional")),
+        "adobearm.exe" => Some(("Adobe ARM — background updater/licensing helper; usually safe to close.", "optional")),
+        "adobeipcbroker.exe" | "ccxprocess.exe" | "creative cloud.exe" => Some(("Adobe Creative Cloud background helper; optional when not using Adobe apps.", "optional")),
+        "googleupdate.exe" | "googlecrashhandler.exe" | "googlecrashhandler64.exe" => Some(("Google updater/crash-report helper; background helper, safe to close.", "optional")),
+        "microsoftedgeupdate.exe" => Some(("Microsoft Edge Update — background updater; optional while not updating.", "optional")),
+        "jusched.exe" | "juched.exe" => Some(("Java Update Scheduler — optional background updater.", "optional")),
+        "ituneshelper.exe" | "bonjour.exe" => Some(("iTunes/Bonjour background helper; optional when not syncing Apple devices.", "optional")),
+        "dropboxupdate.exe" => Some(("Dropbox updater — optional background updater.", "optional")),
         _ => None,
     };
     if let Some((text, kind)) = desc {
@@ -585,7 +610,7 @@ pub fn process_importance(name: &str, exe: &str, app_name: &str) -> (bool, Strin
     if is_unnecessary_process(name, exe) {
         return (
             false,
-            "Optional background app — commonly safe to close when you are not using it.".into(),
+            "Suggested to close — optional background app/updater/helper that is commonly safe to exit when you are not using it.".into(),
         );
     }
     (

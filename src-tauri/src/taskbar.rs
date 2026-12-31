@@ -959,10 +959,11 @@ mod platform {
             Err(_) => return,
         };
         let items = [
-            (1usize, "Check for updates"),
-            (2usize, "Help"),
-            (3usize, "About"),
-            (4usize, "Exit"),
+            (1usize, "Open app"),
+            (2usize, "Check for updates"),
+            (3usize, "Help"),
+            (4usize, "About"),
+            (5usize, "Exit"),
         ];
         for (id, label) in items {
             let text = wide(label);

@@ -217,6 +217,13 @@ export interface UpdateInfo {
 	releaseUrl: string;
 }
 
+export interface GithubStats {
+	downloads: number;
+	latest: string | null;
+	updateAvailable: boolean;
+	releaseUrl: string;
+}
+
 export interface StoreApp {
 	name: string;
 	packageName: string;
