@@ -425,7 +425,7 @@
 					/>
 				</div>
 				<div class="pref-row">
-					<div class="pref-copy"><strong>Taskbar monitor</strong><span>Keep CPU, RAM and disk beside the tray</span></div>
+					<div class="pref-copy"><strong>Taskbar monitor</strong><span>Keeping it on also keeps the app in the tray when you close the window</span></div>
 					<Toggle
 						checked={settings.value.taskbarEnabled}
 						onChange={(value) => settings.update({ taskbarEnabled: value })}

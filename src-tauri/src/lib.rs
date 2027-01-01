@@ -795,6 +795,9 @@ fn setup_tray(app: &mut tauri::App) -> tauri::Result<()> {
     Ok(())
 }
 
+static CLOSE_TO_TRAY_HINTED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // Normal launches start elevated directly (UAC); the optional quiet
@@ -926,11 +929,28 @@ pub fn run() {
                     let _ = window.hide();
                 }
                 let handle = window.clone();
+                let app_handle = app.handle().clone();
                 window.on_window_event(move |event| {
                     if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                         if settings::load().taskbar_enabled {
                             api.prevent_close();
-                            let _ = handle.hide();
+                            match handle.hide() {
+                                Ok(()) => {
+                                    if !CLOSE_TO_TRAY_HINTED.swap(
+                                        true,
+                                        std::sync::atomic::Ordering::SeqCst,
+                                    ) {
+                                        let _ = notify::show_balloon_notification(
+                                            "Revive PC Cleaner is still running",
+                                            "It stays in the system tray to keep the taskbar monitor active. Left-click the tray icon to reopen, or right-click it and choose Exit to quit.",
+                                        );
+                                    }
+                                }
+                                Err(_) => {
+                                    // Never leave a non-closable window behind if hiding fails.
+                                    app_handle.exit(0);
+                                }
+                            }
                         }
                     }
                 });

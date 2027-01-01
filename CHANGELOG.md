@@ -2,6 +2,12 @@
 
 All notable changes to Revive PC Cleaner are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.0.1] - 2027-01-01
+
+### Fixed
+
+- **Window close button:** when the taskbar monitor is enabled, closing the window reliably hides it to the system tray (with a one-time tray hint explaining how to reopen or Exit); if hiding fails the app now exits instead of leaving a stuck window. Closing with the monitor off still exits normally. Updated the Smart Care preference hint to explain the close-to-tray behavior.
+
 ## [1.0.0] - 2027-01-01
 
 ### Added

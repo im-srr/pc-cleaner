@@ -1,6 +1,6 @@
 [package]
 name = "revive-pc-cleaner"
-version = "1.0.0"
+version = "1.0.1"
 description = "Revive PC Cleaner - Windows Cleanup & System Monitoring"
 authors = ["Rasel"]
 license = "MIT"
