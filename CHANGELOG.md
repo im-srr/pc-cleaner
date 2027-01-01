@@ -2,6 +2,12 @@
 
 All notable changes to Revive PC Cleaner are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.10.1] - 2027-01-01
+
+### Changed
+
+- **Tighter app icon padding:** trimmed the transparent border baked into the master icon (content now fills ~98% of the canvas instead of ~88%), then regenerated every Windows/taskbar/tray/installer icon and the sidebar/favicon image so the icon matches the visual size of neighboring taskbar apps.
+
 ## [0.10.0] - 2027-01-01
 
 ### Changed
