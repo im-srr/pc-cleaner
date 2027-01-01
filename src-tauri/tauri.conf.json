@@ -2,7 +2,7 @@
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Revive PC Cleaner",
   "mainBinaryName": "revive-pc-cleaner",
-  "version": "0.10.1",
+  "version": "0.11.0",
   "identifier": "com.rasel.revive-pc-cleaner",
   "build": {
     "frontendDist": "../dist",
@@ -51,7 +51,12 @@
     },
     "windows": {
       "nsis": {
-        "installerHooks": "installer-hooks.nsh"
+        "installerHooks": "installer-hooks.nsh",
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
+        "headerImage": "nsis/assets/header.bmp",
+        "sidebarImage": "nsis/assets/sidebar.bmp",
+        "uninstallerHeaderImage": "nsis/assets/uninstaller-header.bmp"
       }
     }
   },

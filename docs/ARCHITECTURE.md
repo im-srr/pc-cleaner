@@ -94,7 +94,9 @@ The install directory (`%LOCALAPPDATA%\Revive PC Cleaner`) and the local data di
 
 - **Interactive uninstall:** unless Tauri's **Delete the application data** checkbox (`/DELETEAPPDATA`) is already selected, a `MessageBox MB_YESNO|MB_ICONEXCLAMATION|MB_DEFBUTTON2` prompt (default **No**) asks whether to permanently delete all Revive PC Cleaner data. **Yes** runs `RMDir /r "$LOCALAPPDATA\Revive PC Cleaner"` and `RMDir /r "$APPDATA\Revive PC Cleaner"`; **No** keeps data and the Purge Bin so items remain restorable.
 - **Non-interactive uninstalls:** `IfSilent` skips the prompt on `/S` (silent) uninstalls and keeps data; `/UPDATE` and `/P` (passive) uninstalls also skip the prompt and keep data.
-- The hook is plain NSIS (MessageBox / RMDir, no System plugin or child process) and only runs from the uninstaller. The MSI bundle has no custom uninstall prompt and leaves data in place; see README **Uninstall** for manual cleanup.
+- **Branding & theme:** `bundle.windows.nsis` sets `installerIcon`/`uninstallerIcon` to `icons/icon.ico` plus `headerImage`, `uninstallerHeaderImage`, and `sidebarImage` from `src-tauri/nsis/assets/*.bmp`; the sidebar/header artwork uses the logo's indigo/violet palette and space-style illustration.
+- **Legacy removal:** `NSIS_HOOK_PREINSTALL` runs before the new install: when `%LOCALAPPDATA%\pc-cleaner\uninstall.exe` exists it stops the old process, runs the old uninstaller silently (`/S _?=`), and removes leftover old uninstall registry keys (`HKCU ...\Uninstall\pc-cleaner`, `HKCU Software\Rasel\pc-cleaner`), the old `PC Cleaner` Run value and old shortcuts. Old user data directories are left untouched.
+- The hook is plain NSIS (MessageBox / RMDir / nsExec, no PowerShell) and only runs from the installer/uninstaller. The MSI bundle has no custom uninstall prompt and leaves data in place; see README **Uninstall** for manual cleanup.
 
 ## Frontend structure
 

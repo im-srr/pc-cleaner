@@ -2,6 +2,18 @@
 
 All notable changes to Revive PC Cleaner are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.11.0] - 2027-01-01
+
+### Added
+
+- **Themed NSIS installer skin:** GitHub Desktop-inspired illustrated deep-indigo/violet theme generated from the app logo palette — custom sidebar artwork, installer/uninstaller header images, trimmed app icon for the setup/uninstaller executable, and interactive Finish-page options (create desktop shortcut, launch Revive PC Cleaner).
+- **Automatic legacy PC Cleaner cleanup:** the Revive installer now detects the old `pc-cleaner` NSIS install, stops the old process, silently uninstalls it, and removes leftover old uninstall registry keys, Run entry and shortcuts so only one PC Cleaner entry remains. Old user data folders are kept safe.
+
+### Changed
+
+- **Full-bleed app icon everywhere:** removed all outer transparent padding from the icon artwork (content touches the canvas edges at rounded corners) and regenerated every taskbar, tray, installer, sidebar brand and favicon asset.
+- Updated architecture/security docs for the installer theme and legacy cleanup hook.
+
 ## [0.10.1] - 2027-01-01
 
 ### Changed

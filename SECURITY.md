@@ -42,4 +42,4 @@ Because Revive PC Cleaner is not Authenticode-signed yet, heuristic scanners can
 
 ## Maintenance note
 
-This policy reflects behavior through v0.10.1. Maintainers should validate it against the current source and release configuration before future security-sensitive changes, particularly private reporting availability and signing status.
+This policy reflects behavior through v0.11.0. Maintainers should validate it against the current source and release configuration before future security-sensitive changes, particularly private reporting availability and signing status.

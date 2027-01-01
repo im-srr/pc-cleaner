@@ -8,6 +8,31 @@
 ; Revive PC Cleaner user data. Non-interactive uninstalls (silent /S, passive /P and
 ; updater /UPDATE) never prompt and always keep user data.
 
+; ---------- Legacy PC Cleaner cleanup (before installing Revive) ----------
+; Older builds installed with product name `pc-cleaner`. When Revive installs,
+; silently remove that legacy install, shortcuts and registry entry so Windows
+; does not keep two PC Cleaner entries. Old user data folders are kept intact.
+!macro NSIS_HOOK_PREINSTALL
+  Push $0
+  IfFileExists "$LOCALAPPDATA\pc-cleaner\uninstall.exe" 0 revive_legacy_uninstaller_done
+    nsExec::ExecToLog 'taskkill /IM pc-cleaner.exe /F /T'
+    Pop $0
+    nsExec::ExecToLog '"$LOCALAPPDATA\pc-cleaner\uninstall.exe" /S _?=$LOCALAPPDATA\pc-cleaner'
+    Pop $0
+    Delete "$LOCALAPPDATA\pc-cleaner\uninstall.exe"
+    RMDir "$LOCALAPPDATA\pc-cleaner"
+  revive_legacy_uninstaller_done:
+  ; Fallbacks when the old uninstaller was missing, failed, or the old app was running elevated.
+  DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\pc-cleaner"
+  DeleteRegKey HKCU "Software\Rasel\pc-cleaner"
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "PC Cleaner"
+  Delete "$SMPROGRAMS\pc-cleaner.lnk"
+  Delete "$SMPROGRAMS\PC Cleaner.lnk"
+  Delete "$DESKTOP\pc-cleaner.lnk"
+  Delete "$DESKTOP\PC Cleaner.lnk"
+  Pop $0
+!macroend
+
 !macro NSIS_HOOK_POSTUNINSTALL
   ; Silent uninstall (/S): keep user data, never show a prompt.
   IfSilent pc_cleaner_uninstall_keep_data
