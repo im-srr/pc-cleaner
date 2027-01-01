@@ -1,6 +1,6 @@
-# Ink & Azur — Revive PC Cleaner Design System
+# Aurora Veil — Revive PC Cleaner Design System
 
-The visual language is derived from the owner's reference (deep-blue atmosphere, left icon rail, hero visual, stacked translucent actions) and re-expressed as a current product system: surface-first hierarchy, crisp variable type, bento composition, restrained luminosity, purposeful interactive motion. Tokens are implemented in `src/styles/tokens.css`; base rules in `src/styles/base.css`.
+The v1.0.0 visual language follows the owner-selected **Aurora Veil** glass concept, using the frosted-lavender card treatment from Concept C. The palette is extracted from the app icon: indigo/violet primary, pale lavender surfaces and a deep-night companion theme, with soft cyan and gold as tiny sparkle accents. Tokens are implemented in `src/styles/tokens.css`; base rules in `src/styles/base.css`; legacy Ink & Azur details below are retained only where they still describe non-UI surfaces such as the native taskbar overlay.
 
 ## Principles
 
@@ -10,9 +10,32 @@ The visual language is derived from the owner's reference (deep-blue atmosphere,
 4. **Motion is feedback.** Short, GPU-cheap transforms/opacity tied to user action; all gated by reduced-motion and performance profile.
 5. **Truthful state.** Colors never carry meaning alone: every badge/state pairs color with icon or text.
 
-## Color tokens
+## Aurora Veil tokens (v1.0.0)
 
-Tokens are authored in OKLCH and exported as sRGB values in `tokens.css`. Theme switches via `html[data-theme="dark" | "light"]`; the settings store resolves `system` via `prefers-color-scheme`.
+### Color roles
+
+| Token | Light | Dark |
+|---|---|---|
+| `--canvas` | `#efeaff` | `#07061c` |
+| `--surface-solid` | `#f4f0ff` | `#19143d` |
+| `--surface-1` (glass card) | `rgba(255,255,255,.58)` | `rgba(25,21,64,.64)` |
+| `--surface-2` (row tint) | `rgba(238,233,255,.72)` | `rgba(38,31,90,.56)` |
+| `--surface-hover` | `rgba(255,255,255,.80)` | `rgba(57,47,124,.58)` |
+| `--card-border` | `rgba(255,255,255,.86)` | `rgba(255,255,255,.14)` |
+| `--text` / `--text-2` / `--text-3` | `#1b1748` / `#514c7a` / `#69648f` | `#f7f5ff` / `#c2bce7` / `#9b94c6` |
+| `--accent` / `--accent-2` | `#4b3df5` / `#6f5cff` | `#8d7eff` / `#a79bff` |
+| `--success` / `--warning` / `--danger` | `#157d58` / `#855700` / `#c33a3d` | `#6fe1b7` / `#ffd166` / `#ff8c8c` |
+| `--focus` | `#4b3df5` | `#b3a8ff` |
+
+Card treatment: `background: var(--card-sheen), var(--surface-1)`, `backdrop-filter: blur(var(--glass-blur)) saturate(145%)`, 1 px `--card-border`, `--card-shadow`; the ambient background uses `--app-bg` layered aurora radial gradients plus a faint dotted field. `[data-profile='low']` replaces glass blur with `--surface-solid`. Shared glass roles: `--radius-2xl` 30px panels/hero, `--radius-xl` 24px cards/dialogs, `--radius-stat` 22px stat tiles, `--radius-sm` 8px badges/chips, `--radius-pill` only for toggles/progress tracks.
+
+### Motion additions
+
+- **Liquid tabs:** sidebar active indicator slides with a 520 ms spring translate + 440 ms height ease and a `.nav-liquid` blob that stretches/morphs (`scale` + radius) on change; `SegmentedControl` thumb uses a spring `translate` and stretch/squash on switch.
+- **Squash toggle:** `Toggle.svelte` uses a 46×26 track with a translucent white thumb; on press the track anisotropically squashes (0.88×1.1) and the thumb stretches (1.28×0.78) before settling via spring transitions.
+- **Scan orb:** conic gradient progress ring (`--orb-p`) with a breathing orb and floating icon while scanning; respects reduced-motion.
+
+## Legacy Ink & Azur reference (pre-1.0 surfaces)
 
 ### Shared ink ramp
 
@@ -77,11 +100,11 @@ Licenses: `docs/licenses/geist-OFL.txt`.
 | Token | Value | Use |
 |---|---|---|
 | `--space-1/2/3/4/6/9/12/16` | 4 / 8 / 12 / 16 / 24 / 36 / 48 / 64 px | 4 px base rhythm |
-| `--radius-sm/md/lg/xl/pill` | 8 / 12 / 16 / 22 / 999 px | controls · inputs/buttons · cards · hero/bento · badges/chips |
-| `--shadow-1/2` | none (dark) · `0 1px 2px` / `0 12px 32px rgba(10,22,40,.1)` (light) | dark depth is tonal + `--hairline-inset` inner highlight |
-| `--sidebar-width` | 232 px (collapses to 72 px icon rail under 1000 px) | shell |
-| `--statusbar-height` | 28 px | bottom status bar |
-| `--content-max` | 1200 px | page content width |
+| `--radius-sm/md/lg/xl/2xl/stat/pill` | 8 / 12 / 18 / 24 / 30 / 22 / 999 px | chips/badges · inputs/buttons · small cards · cards/dialogs · hero/panels · stat tiles · toggles/progress |
+| `--shadow-1/2` | subtle brand-tinted depth in both themes | shared card and overlay elevation |
+| `--sidebar-width` | 240 px (collapses to 76 px icon rail under 1040 px) | shell |
+| `--statusbar-height` | 28 px | retained for legacy layout metrics; job progress now floats as a glass dock |
+| `--content-max` | 1320 px | page content width |
 
 ## Interactive motion system
 

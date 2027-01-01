@@ -58,8 +58,8 @@
 		align-items: center;
 		justify-content: center;
 		gap: 8px;
-		border-radius: var(--radius-md);
-		font-weight: 500;
+		border-radius: 13px;
+		font-weight: 620;
 		line-height: 1;
 		white-space: nowrap;
 		border: 1px solid transparent;
@@ -67,13 +67,14 @@
 			background-color var(--dur-fast) var(--ease-out),
 			border-color var(--dur-fast) var(--ease-out),
 			color var(--dur-fast) var(--ease-out),
-			transform var(--dur-micro) var(--ease-out),
+			filter var(--dur-fast) var(--ease-out),
+			scale 0.18s cubic-bezier(0.2, 0.9, 0.2, 1),
 			opacity var(--dur-fast) var(--ease-out);
 	}
 
 	.btn.md {
-		height: 36px;
-		padding: 0 14px;
+		height: 40px;
+		padding: 0 16px;
 		font-size: var(--text-body-sm);
 	}
 
@@ -86,7 +87,7 @@
 	}
 
 	.btn:active:not(:disabled) {
-		transform: scale(0.98) translateY(1px);
+		scale: 0.965;
 	}
 
 	.btn:disabled {
@@ -94,20 +95,24 @@
 	}
 
 	.btn.primary {
-		background: var(--accent);
+		background: linear-gradient(135deg, var(--accent), var(--accent-2));
 		color: var(--on-accent);
-		border-color: var(--accent);
+		border-color: transparent;
+		box-shadow:
+			0 12px 24px -12px var(--accent-glow),
+			inset 0 1px 0 rgba(255, 255, 255, 0.26);
 	}
 
 	.btn.primary:hover:not(:disabled) {
-		background: var(--accent-strong);
-		border-color: var(--accent-strong);
+		filter: brightness(1.06);
 	}
 
 	.btn.secondary {
-		background: var(--surface-2);
+		background: var(--surface-1);
+		backdrop-filter: blur(14px);
+		-webkit-backdrop-filter: blur(14px);
 		color: var(--text);
-		border-color: var(--hairline);
+		border-color: var(--card-border);
 		box-shadow: var(--shadow-1);
 	}
 
@@ -133,18 +138,20 @@
 	}
 
 	.btn.soft:hover:not(:disabled) {
-		background: var(--accent-soft);
+		background: var(--surface-active);
 		color: var(--text);
 	}
 
 	.btn.hero {
-		background: var(--hero-row);
-		color: var(--hero-text);
-		border-color: var(--hero-hairline);
+		background: var(--surface-1);
+		backdrop-filter: blur(14px);
+		-webkit-backdrop-filter: blur(14px);
+		color: var(--text);
+		border-color: var(--card-border);
 	}
 
 	.btn.hero:hover:not(:disabled) {
-		background: var(--hero-row-hover);
+		background: var(--surface-hover);
 	}
 
 	.btn.danger {
@@ -164,6 +171,13 @@
 		border: 2px solid currentColor;
 		border-top-color: transparent;
 		animation: spin 0.8s linear infinite;
+	}
+
+	:global([data-profile='low']) .btn.secondary,
+	:global([data-profile='low']) .btn.hero {
+		background: var(--surface-solid);
+		backdrop-filter: none;
+		-webkit-backdrop-filter: none;
 	}
 
 	@keyframes spin {

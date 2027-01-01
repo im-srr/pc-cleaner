@@ -33,7 +33,7 @@
 		display: block;
 		width: 100%;
 		height: 100%;
-		background: var(--accent);
+		background: linear-gradient(90deg, var(--accent), var(--accent-2));
 		border-radius: inherit;
 		transform-origin: left center;
 		transition: transform var(--dur-base) var(--ease-out);

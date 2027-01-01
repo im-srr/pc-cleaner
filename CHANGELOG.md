@@ -2,6 +2,20 @@
 
 All notable changes to Revive PC Cleaner are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.0.0] - 2027-01-01
+
+### Added
+
+- **Aurora Veil UI redesign** chosen from the three glass concepts and styled with the frosted-lavender card treatment from Concept C: logo-derived indigo/violet palette and aurora background, floating translucent sidebar, luminous scan orb, frosted stat tiles with meters, cleanup-group rows, and real quick-preference squash toggles on Smart Care.
+- **Liquid tab motion:** sidebar navigation uses a stretching, morphing liquid active indicator with spring settling; every segmented tab control (Applications, Clutter, Registry, Settings, Tweaks) now has a liquid-morph sliding thumb.
+- New design tokens for light and dark themes (`--app-bg`, `--surface-solid`, `--card-sheen`, `--card-border`, `--card-shadow`, `--nav-active`, `--toggle-off`, `--orb-core`, `--radius-2xl`, `--radius-stat`), with non-blurred solid fallbacks for the low-performance profile and reduced-motion support.
+- Smart Care now uses live system stat tiles with progress meters, an interactive scan orb, real app setting toggles (startup, taskbar monitor, monitor metrics) and review links for cleanup groups while preserving all existing backend scan/clean/Purge Bin behavior.
+
+### Changed
+
+- Restyled shared UI components (`Card`, `StatTile`, `Button`, `Toggle`, `Badge`, `PageHeader`, `Dialog`, `ProgressBar`, `ToastStack`, `SegmentedControl`) to the Aurora Veil glass system; toggles now squash and spring on press.
+- Updated design-system, architecture, security and README references to the new design language and v1.0.0.
+
 ## [0.11.0] - 2027-01-01
 
 ### Added

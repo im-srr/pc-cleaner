@@ -83,9 +83,11 @@
 		max-height: 80vh;
 		overflow: auto;
 		padding: var(--space-6);
-		background: var(--surface-1);
-		border: 1px solid var(--hairline-strong);
-		border-radius: var(--radius-lg);
+		background: var(--card-sheen), var(--surface-solid);
+		backdrop-filter: blur(28px) saturate(145%);
+		-webkit-backdrop-filter: blur(28px) saturate(145%);
+		border: 1px solid var(--card-border);
+		border-radius: var(--radius-xl);
 		box-shadow: var(--shadow-2);
 		animation: panelIn var(--dur-base) var(--ease-out);
 	}
@@ -93,7 +95,8 @@
 	h2 {
 		font-size: var(--text-h3);
 		line-height: var(--leading-h3);
-		font-weight: 600;
+		font-weight: 680;
+		letter-spacing: -0.02em;
 	}
 
 	.message {

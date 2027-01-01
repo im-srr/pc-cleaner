@@ -71,7 +71,7 @@ Adaptive performance profiles, on-demand scans and native monitoring aim to redu
 - [Rust](https://www.rust-lang.org/) and [Tauri v2](https://v2.tauri.app/) for desktop integration
 - [Svelte 5](https://svelte.dev/) and TypeScript for the frontend
 - [Vite](https://vite.dev/) for frontend development
-- The project's Ink & Azur design system
+- The project's Aurora Veil design system
 
 ## Development
 
@@ -93,7 +93,7 @@ Run `npm run check`, `npm run check:rust` and `npm run test:rust` before submitt
 | [User guide](docs/USER_GUIDE.md) | Installation, updates, recovery and uninstalling |
 | [Development](docs/DEVELOPMENT.md) | Local setup, checks and build workflows |
 | [Architecture](docs/ARCHITECTURE.md) | Existing technical architecture |
-| [Design system](docs/DESIGN_SYSTEM.md) | Existing Ink & Azur interface guidelines |
+| [Design system](docs/DESIGN_SYSTEM.md) | Aurora Veil interface guidelines |
 | [Security](SECURITY.md) | Security practices and private vulnerability reporting |
 | [Changelog](CHANGELOG.md) | Version history |
 | [Contributing](CONTRIBUTING.md) | Proposed contribution workflow |

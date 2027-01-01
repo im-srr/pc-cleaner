@@ -21,8 +21,15 @@ html {
 	color-scheme: dark light;
 }
 
+#app {
+	position: relative;
+	z-index: 1;
+}
+
 body {
-	background: var(--canvas);
+	background-color: var(--canvas);
+	background-image: var(--app-bg);
+	background-attachment: fixed;
 	color: var(--text);
 	font-family: var(--font-sans);
 	font-size: var(--text-body);
@@ -31,6 +38,36 @@ body {
 	text-rendering: optimizeLegibility;
 	overflow: hidden;
 	user-select: none;
+}
+
+body::before {
+	content: '';
+	position: fixed;
+	inset: 0;
+	z-index: 0;
+	pointer-events: none;
+	background-image:
+		radial-gradient(var(--dot-color) 1px, transparent 1.2px),
+		radial-gradient(var(--dot-color) 1px, transparent 1.2px);
+	background-size: 46px 46px, 78px 78px;
+	background-position: 0 0, 24px 32px;
+	mask-image: radial-gradient(circle at 50% 42%, black 18%, transparent 78%);
+	-webkit-mask-image: radial-gradient(circle at 50% 42%, black 18%, transparent 78%);
+	opacity: 0.55;
+}
+
+.glass-surface {
+	background: var(--card-sheen), var(--surface-1);
+	backdrop-filter: blur(var(--glass-blur)) saturate(145%);
+	-webkit-backdrop-filter: blur(var(--glass-blur)) saturate(145%);
+	border: 1px solid var(--card-border);
+	box-shadow: var(--card-shadow);
+}
+
+[data-profile='low'] .glass-surface {
+	background: var(--surface-solid);
+	backdrop-filter: none;
+	-webkit-backdrop-filter: none;
 }
 
 input,
@@ -89,15 +126,16 @@ textarea {
 }
 
 ::-webkit-scrollbar-thumb {
-	background: var(--surface-3);
+	background: var(--hairline-strong);
 	border-radius: 999px;
 	border: 2px solid transparent;
 	background-clip: padding-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-	background: var(--hairline-strong);
+	background: var(--accent);
 	background-clip: padding-box;
+	opacity: 0.7;
 }
 
 .mono {

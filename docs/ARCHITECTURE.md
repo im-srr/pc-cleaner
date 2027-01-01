@@ -1,4 +1,4 @@
-# Architecture (v0.10.x)
+# Architecture (v1.0.x)
 
 Revive PC Cleaner is a two-layer Tauri v2 application:
 
@@ -175,7 +175,7 @@ Remaining limitation: installers are not Authenticode-signed (the updater uses m
 
 ## Configuration
 
-- `src-tauri/tauri.conf.json`: `frontendDist ../dist`, `devUrl http://localhost:8080`, window 1080×700 (min 940×620), CSP, bundle targets (all), `createUpdaterArtifacts: true`, product name "Revive PC Cleaner" with binary `revive-pc-cleaner`, identifier `com.rasel.revive-pc-cleaner`, publisher/copyright/license metadata, version 0.10.x, `bundle.windows.nsis.installerHooks: "installer-hooks.nsh"` (uninstaller keep/delete-all data prompt + silent-skip), `plugins.updater` (minisign public key + `latest.json` endpoint). `additionalBrowserArgs` disables WebView2 background networking/component updates/sync/domain reliability (keeping wry's default `msWebOOUI`, `msPdfOOUI`, `msSmartScreenProtection` disables).
+- `src-tauri/tauri.conf.json`: `frontendDist ../dist`, `devUrl http://localhost:8080`, window 1080×700 (min 940×620), CSP, bundle targets (all), `createUpdaterArtifacts: true`, product name "Revive PC Cleaner" with binary `revive-pc-cleaner`, identifier `com.rasel.revive-pc-cleaner`, publisher/copyright/license metadata, version 1.0.x, `bundle.windows.nsis.installerHooks: "installer-hooks.nsh"` (uninstaller keep/delete-all data prompt + silent-skip), `plugins.updater` (minisign public key + `latest.json` endpoint). `additionalBrowserArgs` disables WebView2 background networking/component updates/sync/domain reliability (keeping wry's default `msWebOOUI`, `msPdfOOUI`, `msSmartScreenProtection` disables).
 - `vite.config.ts`: port 8080, host 127.0.0.1, `__APP_VERSION__` define, esbuild minify, ignores `src-tauri`.
 - `src-tauri/capabilities/default.json`: `core:default`, `updater:default`, `process:default` for the main window.
 

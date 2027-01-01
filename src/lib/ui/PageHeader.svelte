@@ -29,7 +29,8 @@
 		justify-content: space-between;
 		gap: var(--space-4);
 		flex-wrap: wrap;
-		margin-bottom: var(--space-6);
+		margin-bottom: var(--space-4);
+		padding: 4px 4px 0;
 	}
 
 	.titles {
@@ -38,17 +39,18 @@
 
 	h1 {
 		font-size: var(--text-h1);
-		line-height: var(--leading-h1);
-		font-weight: 600;
-		letter-spacing: -0.02em;
+		line-height: 1.1;
+		font-weight: 680;
+		letter-spacing: -0.035em;
 		color: var(--text);
 	}
 
 	p {
-		margin-top: 4px;
-		font-size: var(--text-body-sm);
+		margin-top: 5px;
+		font-size: var(--text-small);
 		color: var(--text-2);
 		max-width: 68ch;
+		line-height: 1.5;
 	}
 
 	.actions {

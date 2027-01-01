@@ -48,6 +48,8 @@
 	let navEl = $state<HTMLElement | null>(null);
 	let indicatorTop = $state(0);
 	let indicatorHeight = $state(40);
+	let navLiquid = $state(false);
+	let navLiquidTimer: ReturnType<typeof setTimeout> | undefined;
 	let isAdmin = $state(false);
 	let ready = $state(false);
 	let autoUpdateCheck = $state(false);
@@ -60,8 +62,21 @@
 			: null,
 	);
 
+	function pulseNavLiquid() {
+		navLiquid = false;
+		queueMicrotask(() => {
+			navLiquid = true;
+			clearTimeout(navLiquidTimer);
+			navLiquidTimer = setTimeout(() => {
+				navLiquid = false;
+			}, 540);
+		});
+	}
+
 	function navigate(page: PageId) {
+		if (activePage === page) return;
 		activePage = page;
+		pulseNavLiquid();
 	}
 
 	function isTypingTarget(target: EventTarget | null): boolean {
@@ -134,7 +149,10 @@
 		window.addEventListener('resize', measureIndicator);
 		let unlistenTray: (() => void) | null = null;
 		listen('tray://check-updates', async () => {
-			activePage = 'settings';
+			if (activePage !== 'settings') {
+				activePage = 'settings';
+				pulseNavLiquid();
+			}
 			await tick();
 			autoUpdateCheck = true;
 		}).then((fn) => {
@@ -166,13 +184,15 @@
 
 		<nav class="nav" bind:this={navEl} aria-label="Primary">
 			<span
-				class="nav-indicator"
+				class={`nav-indicator${navLiquid ? ' is-liquid' : ''}`}
 				style={`transform: translateY(${indicatorTop}px); height: ${indicatorHeight}px`}
 				aria-hidden="true"
-			></span>
+			>
+				<span class="nav-liquid"></span>
+			</span>
 			{#each NAV as item (item.id)}
 				{#if item.group === 'utility' && item.id === 'purgebin'}
-					<div class="nav-spacer" aria-hidden="true"></div>
+					<div class="nav-sep" aria-hidden="true"></div>
 				{/if}
 				<button
 					type="button"
@@ -182,21 +202,44 @@
 					title={item.label}
 					onclick={() => navigate(item.id)}
 				>
-					<Icon name={item.icon} size={19} />
+					<Icon name={item.icon} size={18} />
 					<span class="nav-label">{item.label}</span>
 				</button>
 			{/each}
 		</nav>
 
 		<div class="sidebar-foot">
-			<div class="foot-status">
-				<span class={`dot${isAdmin ? ' admin' : ''}`}></span>
-				<span>{isAdmin ? 'Administrator' : 'Standard user'}</span>
+			<div class="foot-row">
+				{#if isAdmin}
+					<span class="admin-pill"><Icon name="shield-check" size={13} /><span>Administrator</span></span>
+				{:else}
+					<button type="button" class="elevate-link" onclick={runElevated} title="Restart with administrator rights">
+						<Icon name="shield" size={13} /><span>Run as administrator</span>
+					</button>
+				{/if}
+				<span class="foot-downloads" title="Total downloads of Revive PC Cleaner GitHub releases">
+					<Icon name="download" size={12} />
+					<span class="tabular">{downloads !== null ? downloads.toLocaleString() : '—'}</span>
+				</span>
 			</div>
-			<span class="foot-downloads" title="Total downloads of Revive PC Cleaner GitHub releases">
-				<Icon name="download" size={12} />
-				<span>{downloads !== null ? downloads.toLocaleString() : '—'}</span>
-			</span>
+			<button
+				type="button"
+				class="github-btn"
+				title="Open the Revive PC Cleaner GitHub repository and give it a star"
+				onclick={() => openRepo().catch((e) => toasts.error('Could not open GitHub', String(e)))}
+			>
+				<svg class="gh-mark" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+					<path
+						fill="currentColor"
+						d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56v-2.01c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.71.08-.71 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.23-1.28-5.23-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.04 11.04 0 0 1 5.79 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.68.8.56C20.21 21.39 23.5 17.08 23.5 12 23.5 5.65 18.35.5 12 .5Z"
+					/>
+				</svg>
+				<span>Give Star on GitHub</span>
+			</button>
+			<div class="version-row">
+				<span>Lightweight by default</span>
+				<span class="mono">v{__APP_VERSION__}</span>
+			</div>
 		</div>
 	</aside>
 
@@ -245,45 +288,17 @@
 			{/if}
 		</main>
 
-		<footer class="statusbar">
-			<div class="sb-left">
-				{#if isAdmin}
-					<span class="sb-admin"><Icon name="shield-check" size={13} /> Administrator</span>
-				{:else}
-					<button type="button" class="sb-elevate" onclick={runElevated} title="Restart with administrator rights">
-						<Icon name="shield" size={13} /> Run as administrator
-					</button>
-				{/if}
+		{#if activeJob}
+			<div class="job-dock glass-surface" role="status" aria-live="polite">
+				<span class="job-phase">
+					<span class="pulse"></span>
+					<span class="sb-job-phase">{activeJob.phase}</span>
+				</span>
+				<div class="job-progress">
+					<ProgressBar value={activeJobPct} height={3} />
+				</div>
 			</div>
-			<div class="sb-center">
-				{#if activeJob}
-					<span class="sb-job">
-						<span class="pulse"></span>
-						<span class="sb-job-phase">{activeJob.phase}</span>
-					</span>
-					<div class="sb-progress">
-						<ProgressBar value={activeJobPct} height={3} />
-					</div>
-				{/if}
-			</div>
-			<div class="sb-right">
-				<button
-					type="button"
-					class="star-btn"
-					title="Open the Revive PC Cleaner GitHub repository and give it a star"
-					onclick={() => openRepo().catch((e) => toasts.error('Could not open GitHub', String(e)))}
-				>
-					<svg class="gh-mark" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
-						<path
-							fill="currentColor"
-							d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56v-2.01c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.71.08-.71 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.23-1.28-5.23-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.04 11.04 0 0 1 5.79 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.68.8.56C20.21 21.39 23.5 17.08 23.5 12 23.5 5.65 18.35.5 12 .5Z"
-						/>
-					</svg>
-					<span>Give Star on GitHub</span>
-				</button>
-				<span class="mono">v{__APP_VERSION__}</span>
-			</div>
-		</footer>
+		{/if}
 	</div>
 
 	<ToastStack />
@@ -293,35 +308,51 @@
 	.shell {
 		display: grid;
 		grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+		gap: 16px;
 		height: 100%;
-		background: var(--canvas);
+		padding: 18px;
+		background: transparent;
+		position: relative;
 	}
 
 	.sidebar {
 		display: flex;
 		flex-direction: column;
-		background: var(--surface-1);
-		border-right: 1px solid var(--hairline);
 		min-height: 0;
+		padding: 20px 14px 14px;
+		border-radius: var(--radius-2xl);
+		background: var(--card-sheen), var(--surface-1);
+		backdrop-filter: blur(var(--glass-blur)) saturate(145%);
+		-webkit-backdrop-filter: blur(var(--glass-blur)) saturate(145%);
+		border: 1px solid var(--card-border);
+		box-shadow: var(--card-shadow);
+		overflow: hidden;
+	}
+
+	:global([data-profile='low']) .sidebar {
+		background: var(--surface-solid);
+		backdrop-filter: none;
+		-webkit-backdrop-filter: none;
 	}
 
 	.brand {
 		display: flex;
 		align-items: center;
 		gap: 10px;
-		padding: 16px 16px 12px;
+		padding: 2px 6px 18px;
+		flex-shrink: 0;
 	}
 
 	.brand-mark {
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		width: 32px;
-		height: 32px;
-		border-radius: 10px;
+		width: 42px;
+		height: 42px;
+		border-radius: 13px;
 		overflow: hidden;
 		flex-shrink: 0;
-		box-shadow: 0 4px 12px rgba(92, 76, 255, 0.28);
+		box-shadow: 0 10px 22px -8px var(--accent-glow);
 	}
 
 	.brand-mark img {
@@ -334,21 +365,22 @@
 	.brand-text {
 		display: flex;
 		flex-direction: column;
+		gap: 2px;
 		min-width: 0;
 	}
 
 	.brand-name {
-		font-size: var(--text-body);
-		font-weight: 600;
-		line-height: 18px;
-		letter-spacing: -0.01em;
+		font-size: 14px;
+		font-weight: 660;
+		line-height: 1.2;
+		letter-spacing: -0.015em;
 		white-space: nowrap;
 	}
 
 	.brand-sub {
-		font-size: 10px;
+		font-size: 9.5px;
 		color: var(--text-3);
-		line-height: 13px;
+		line-height: 1.25;
 		white-space: normal;
 		overflow-wrap: anywhere;
 	}
@@ -358,53 +390,116 @@
 		flex: 1;
 		display: flex;
 		flex-direction: column;
-		gap: 4px;
-		padding: 8px;
+		gap: 3px;
+		padding: 2px 0;
 		overflow-y: auto;
 		overflow-x: hidden;
+		scrollbar-width: none;
 	}
 
-	.nav-spacer {
-		flex: 1;
-		min-height: 12px;
+	.nav::-webkit-scrollbar {
+		display: none;
+	}
+
+	.nav-sep {
+		flex-shrink: 0;
+		height: 1px;
+		margin: 7px 10px;
+		background: var(--hairline);
 	}
 
 	.nav-indicator {
 		position: absolute;
 		top: 0;
-		left: 8px;
-		right: 8px;
-		border-radius: 10px;
-		background: var(--accent-soft);
-		border: 1px solid rgba(90, 167, 255, 0.22);
+		left: 0;
+		right: 0;
 		pointer-events: none;
+		z-index: 0;
 		transition:
-			transform var(--dur-base) var(--ease-out),
-			height var(--dur-base) var(--ease-out);
+			transform 520ms cubic-bezier(0.3, 1.26, 0.4, 1),
+			height 440ms cubic-bezier(0.3, 1.2, 0.4, 1);
+	}
+
+	.nav-liquid {
+		position: absolute;
+		inset: 0;
+		border-radius: 13px;
+		background: var(--nav-active);
+		border: 1px solid var(--card-border);
+		box-shadow:
+			0 7px 18px -12px rgba(50, 35, 170, 0.5),
+			inset 0 1px 0 rgba(255, 255, 255, 0.45);
+		transform-origin: center;
+		overflow: hidden;
+	}
+
+	.nav-liquid::after {
+		content: '';
+		position: absolute;
+		inset: 3px 9px auto 9px;
+		height: 42%;
+		border-radius: 9px;
+		background: linear-gradient(180deg, rgba(255, 255, 255, 0.55), transparent);
+		opacity: 0.6;
+		pointer-events: none;
+	}
+
+	.nav-indicator.is-liquid .nav-liquid {
+		animation: navLiquidMorph 520ms cubic-bezier(0.22, 1.1, 0.35, 1);
+	}
+
+	@keyframes navLiquidMorph {
+		0% {
+			scale: 1 1;
+			border-radius: 13px;
+		}
+		28% {
+			scale: 0.9 1.1;
+			border-radius: 17px;
+		}
+		64% {
+			scale: 1.045 0.96;
+			border-radius: 11px;
+		}
+		100% {
+			scale: 1 1;
+			border-radius: 13px;
+		}
 	}
 
 	.nav-btn {
 		position: relative;
+		z-index: 1;
 		display: flex;
 		align-items: center;
 		gap: 10px;
-		height: 40px;
-		padding: 0 10px;
-		border-radius: 10px;
+		height: 38px;
+		padding: 0 12px;
+		border-radius: 13px;
 		color: var(--text-2);
-		font-size: var(--text-body-sm);
-		font-weight: 500;
+		font-size: 12.5px;
+		font-weight: 550;
 		width: 100%;
 		flex-shrink: 0;
-		transition: color var(--dur-fast) var(--ease-out);
+		text-align: left;
+		transition:
+			background-color var(--dur-fast) var(--ease-out),
+			color var(--dur-fast) var(--ease-out),
+			scale 0.18s var(--ease-out);
 	}
 
 	.nav-btn:hover {
+		background: var(--surface-hover);
 		color: var(--text);
 	}
 
+	.nav-btn:active {
+		scale: 0.98;
+	}
+
 	.nav-btn.active {
-		color: var(--text);
+		color: var(--accent-strong);
+		font-weight: 640;
 	}
 
 	.nav-btn.active :global(svg) {
@@ -418,97 +513,107 @@
 	}
 
 	.sidebar-foot {
-		padding: 12px 16px;
-		border-top: 1px solid var(--hairline);
+		margin-top: auto;
+		padding: 14px 4px 0;
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		flex-shrink: 0;
+	}
+
+	.foot-row {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		gap: 8px;
-	}
-
-	.sb-right {
-		display: flex;
-		align-items: center;
-		justify-content: flex-end;
-		gap: 10px;
 		min-width: 0;
-		flex-shrink: 0;
 	}
 
-	.star-btn {
+	.admin-pill {
 		display: inline-flex;
 		align-items: center;
-		justify-content: center;
-		gap: 7px;
-		height: 24px;
-		padding: 0 11px;
-		border-radius: 7px;
-		border: 1px solid #0b0d12;
-		background: #0b0d12;
-		color: #fff;
-		font-size: 11px;
-		font-weight: 600;
-		line-height: 1;
-		letter-spacing: 0.005em;
+		gap: 5px;
+		font-size: 10.5px;
+		font-weight: 620;
+		color: var(--success);
 		white-space: nowrap;
-		cursor: pointer;
-		flex-shrink: 0;
-		box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
-		transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
 	}
 
-	.star-btn:hover {
-		background: #1f2937;
-		border-color: #1f2937;
-		color: #fff;
-		transform: translateY(-1px);
+	.elevate-link {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		height: 28px;
+		padding: 0 8px;
+		border-radius: var(--radius-sm);
+		font-size: 10.5px;
+		font-weight: 600;
+		color: var(--accent-strong);
+		background: var(--accent-soft);
+		white-space: nowrap;
+		transition: background-color var(--dur-fast) var(--ease-out);
 	}
 
-	.star-btn:active {
-		transform: translateY(0);
-	}
-
-	.star-btn .gh-mark {
-		display: block;
-		flex-shrink: 0;
-		color: #fff;
-	}
-
-	.star-btn:focus-visible {
-		outline: 2px solid var(--accent);
-		outline-offset: 2px;
+	.elevate-link:hover {
+		background: var(--surface-active);
 	}
 
 	.foot-downloads {
 		display: inline-flex;
 		align-items: center;
 		gap: 5px;
-		font-size: var(--text-caption);
+		font-size: 10.5px;
 		color: var(--text-3);
 		white-space: nowrap;
 		font-variant-numeric: tabular-nums;
 	}
 
-	.foot-status {
+	.github-btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 7px;
+		height: 32px;
+		padding: 0 11px;
+		border-radius: 9px;
+		border: 1px solid #0b0d12;
+		background: #0b0d12;
+		color: #fff;
+		font-size: 10.5px;
+		font-weight: 600;
+		line-height: 1;
+		white-space: nowrap;
+		cursor: pointer;
+		flex-shrink: 0;
+		box-shadow: 0 3px 8px rgba(0, 0, 0, 0.16);
+		transition:
+			background var(--dur-fast) var(--ease-out),
+			scale 0.18s var(--ease-out);
+	}
+
+	.github-btn:hover {
+		background: #1f2937;
+	}
+
+	.github-btn:active {
+		scale: 0.96;
+	}
+
+	.gh-mark {
+		display: block;
+		flex-shrink: 0;
+		color: #fff;
+	}
+
+	.version-row {
 		display: flex;
 		align-items: center;
-		gap: 7px;
-		font-size: var(--text-small);
+		justify-content: space-between;
+		gap: 8px;
+		padding: 2px 0 0;
+		font-size: 9.5px;
 		color: var(--text-3);
 		white-space: nowrap;
-	}
-
-	.dot {
-		width: 7px;
-		height: 7px;
-		border-radius: 50%;
-		background: var(--text-3);
-		flex-shrink: 0;
-	}
-
-	.dot.admin {
-		background: var(--success);
-		box-shadow: 0 0 0 3px var(--success-soft);
 	}
 
 	.main {
@@ -516,6 +621,7 @@
 		flex-direction: column;
 		min-width: 0;
 		min-height: 0;
+		position: relative;
 	}
 
 	.content {
@@ -527,7 +633,7 @@
 	.page {
 		max-width: var(--content-max);
 		margin: 0 auto;
-		padding: var(--space-6) var(--space-9) var(--space-12);
+		padding: 4px 6px 48px;
 		animation: pageIn var(--dur-slow) var(--ease-out);
 	}
 
@@ -550,75 +656,34 @@
 		animation: spin 0.9s linear infinite;
 	}
 
-	.statusbar {
-		height: var(--statusbar-height);
-		display: grid;
-		grid-template-columns: 1fr auto 1fr;
-		align-items: center;
-		gap: var(--space-3);
-		padding: 0 12px;
-		background: var(--surface-1);
-		border-top: 1px solid var(--hairline);
-		font-size: var(--text-caption);
-		color: var(--text-3);
-		flex-shrink: 0;
-	}
-
-	.sb-left {
-		min-width: 0;
+	.job-dock {
+		position: absolute;
+		left: 50%;
+		bottom: 16px;
+		translate: -50% 0;
+		z-index: 40;
 		display: flex;
 		align-items: center;
-	}
-
-	.sb-admin {
-		display: inline-flex;
-		align-items: center;
-		gap: 5px;
-		color: var(--success);
-	}
-
-	.sb-elevate {
-		display: inline-flex;
-		align-items: center;
-		gap: 5px;
-		padding: 3px 7px;
-		border-radius: var(--radius-sm);
-		color: var(--text-3);
+		gap: 12px;
+		max-width: min(540px, calc(100% - 40px));
+		padding: 9px 14px;
+		border-radius: 14px;
 		font-size: var(--text-caption);
-		transition:
-			background-color var(--dur-fast) var(--ease-out),
-			color var(--dur-fast) var(--ease-out);
+		color: var(--text-2);
 	}
 
-	.sb-elevate:hover {
-		background: var(--surface-hover);
-		color: var(--accent-strong);
-	}
-
-	.sb-center {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		min-width: 0;
-	}
-
-	.sb-job {
+	.job-phase {
 		display: inline-flex;
 		align-items: center;
-		gap: 6px;
+		gap: 7px;
 		min-width: 0;
-		max-width: 300px;
+		flex: 1 1 auto;
 	}
 
 	.sb-job-phase {
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
-		color: var(--text-2);
-	}
-
-	.sb-progress {
-		width: 100px;
 	}
 
 	.pulse {
@@ -630,15 +695,15 @@
 		animation: pulse 1.2s ease-in-out infinite;
 	}
 
-	.sb-right {
-		display: flex;
-		justify-content: flex-end;
+	.job-progress {
+		width: 170px;
+		flex-shrink: 0;
 	}
 
 	@keyframes pageIn {
 		from {
 			opacity: 0;
-			transform: translateY(4px);
+			transform: translateY(6px);
 		}
 	}
 
@@ -658,39 +723,79 @@
 		}
 	}
 
-	@media (max-width: 1000px) {
+	@media (max-width: 1040px) {
 		.shell {
-			grid-template-columns: 72px minmax(0, 1fr);
+			grid-template-columns: 76px minmax(0, 1fr);
+			gap: 12px;
+			padding: 12px;
+		}
+
+		.sidebar {
+			padding: 14px 8px 12px;
+			border-radius: 24px;
 		}
 
 		.brand {
 			justify-content: center;
-			padding: 16px 8px 12px;
+			padding: 0 0 16px;
 		}
 
 		.brand-text,
 		.nav-label,
-		.foot-status span:last-child {
+		.admin-pill span,
+		.elevate-link span,
+		.foot-downloads,
+		.github-btn span,
+		.version-row {
 			display: none;
+		}
+
+		.nav {
+			align-items: center;
+		}
+
+		.nav-sep {
+			width: 26px;
+			margin: 6px auto;
 		}
 
 		.nav-btn {
 			justify-content: center;
 			padding: 0;
+			width: 46px;
+			height: 40px;
+		}
+
+		.nav-indicator {
+			left: 4px;
+			right: 4px;
 		}
 
 		.sidebar-foot {
-			display: flex;
-			justify-content: center;
-			padding: 12px 8px;
+			align-items: center;
+			padding: 12px 0 0;
 		}
 
-		.foot-downloads {
-			display: none;
+		.foot-row {
+			justify-content: center;
+		}
+
+		.admin-pill,
+		.elevate-link {
+			width: 34px;
+			height: 34px;
+			padding: 0;
+			justify-content: center;
+		}
+
+		.github-btn {
+			width: 34px;
+			height: 34px;
+			padding: 0;
 		}
 
 		.page {
-			padding: var(--space-6) var(--space-6) var(--space-12);
+			padding: 2px 0 44px;
 		}
 	}
 </style>

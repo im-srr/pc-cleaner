@@ -20,13 +20,13 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 4px;
-		padding: 2px 8px;
-		border-radius: var(--radius-pill);
+		padding: 3px 8px;
+		border-radius: var(--radius-sm);
 		font-size: var(--text-caption);
-		font-weight: 500;
+		font-weight: 620;
 		line-height: 16px;
 		white-space: nowrap;
-		letter-spacing: 0.02em;
+		letter-spacing: 0.01em;
 	}
 
 	.badge.safe {

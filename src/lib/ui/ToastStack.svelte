@@ -42,7 +42,7 @@
 	.toasts {
 		position: fixed;
 		right: var(--space-6);
-		bottom: calc(var(--statusbar-height) + var(--space-4));
+		bottom: var(--space-6);
 		z-index: 1100;
 		display: flex;
 		flex-direction: column;
@@ -57,10 +57,12 @@
 		align-items: flex-start;
 		gap: var(--space-3);
 		padding: 12px 12px 12px 14px;
-		background: var(--surface-2);
-		border: 1px solid var(--hairline-strong);
-		border-radius: var(--radius-md);
-		box-shadow: var(--shadow-2);
+		background: var(--card-sheen), var(--surface-solid);
+		backdrop-filter: blur(22px) saturate(145%);
+		-webkit-backdrop-filter: blur(22px) saturate(145%);
+		border: 1px solid var(--card-border);
+		border-radius: var(--radius-lg);
+		box-shadow: var(--card-shadow);
 		overflow: hidden;
 		pointer-events: auto;
 		animation: toastIn var(--dur-base) var(--ease-spring);

@@ -1,13 +1,12 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import PageHeader from '../ui/PageHeader.svelte';
 	import Button from '../ui/Button.svelte';
-	import Card from '../ui/Card.svelte';
 	import StatTile from '../ui/StatTile.svelte';
-	import ProgressRing from '../ui/ProgressRing.svelte';
 	import JobProgress from '../ui/JobProgress.svelte';
 	import Dialog from '../ui/Dialog.svelte';
 	import Icon from '../ui/Icon.svelte';
+	import Toggle from '../ui/Toggle.svelte';
+	import reviveIcon from '../../assets/revive-icon.png';
 	import {
 		cleanCleanup,
 		getSystemStats,
@@ -17,6 +16,7 @@
 		scanRegistry,
 	} from '../api';
 	import { jobs } from '../stores/jobs.svelte';
+	import { settings } from '../stores/settings.svelte';
 	import { toasts } from '../stores/toasts.svelte';
 	import { formatBytes, formatPercent, formatUptime } from '../format';
 	import type {
@@ -66,6 +66,40 @@
 	});
 
 	let scoreLabel = $derived(score === null ? '' : score >= 85 ? 'Looks clean' : score >= 60 ? 'Needs a tidy' : 'Needs care');
+
+	let activeScanJob = $derived(scanning && currentJob ? jobs.active[currentJob] : undefined);
+	let scanPct = $derived(
+		activeScanJob && activeScanJob.total && activeScanJob.total > 0
+			? Math.min(100, (activeScanJob.current / activeScanJob.total) * 100)
+			: null,
+	);
+	let orbPct = $derived(scanDone ? (score ?? 0) : scanning ? (scanPct ?? 28) : 0);
+	let orbLabel = $derived(scanning ? 'Scanning' : scanDone ? `${score ?? '—'} · ${scoreLabel}` : 'Ready');
+
+	let heroTitle = $derived.by(() => {
+		if (scanning) return 'Checking your PC for clutter…';
+		if (score === null) return 'Keep this PC fast and light.';
+		if (score >= 85) return 'Your PC is in good shape.';
+		if (score >= 60) return 'Found a few things to tidy.';
+		return 'A few things need care.';
+	});
+
+	let heroCopy = $derived.by(() => {
+		if (scanning) return 'Smart Care is sweeping caches, leftover folders and registry references in the background. You can cancel at any time.';
+		if (score === null) return 'One scan checks caches, leftover folders and broken registry entries, then lets you choose what leaves.';
+		return `${formatBytes(junkBytes)} of junk, ${leftovers.length} leftover folder${leftovers.length === 1 ? '' : 's'} and ${registryIssues.length} registry issue${registryIssues.length === 1 ? '' : 's'} found.`;
+	});
+
+	function updateTaskbarMetric(metric: 'showCpu' | 'showNetwork', value: boolean) {
+		settings.update({
+			taskbarMetrics: { ...settings.value.taskbarMetrics, [metric]: value },
+		});
+	}
+
+	function cancelScan() {
+		cancelled = true;
+		if (currentJob) jobs.cancel(currentJob);
+	}
 
 	onMount(() => {
 		let alive = true;
@@ -188,83 +222,74 @@
 	}
 </script>
 
-<PageHeader
-	title="Smart Care"
-	subtitle="One scan for junk files, leftover folders and registry issues. Nothing is removed until you choose to clean it."
->
-	<Button
-		variant="primary"
-		icon={scanning ? 'stop' : 'spark'}
-		loading={scanning && !currentJob}
-		onclick={scanning ? () => { cancelled = true; if (currentJob) jobs.cancel(currentJob); } : scanAll}
-	>
-		{scanning ? 'Cancel scan' : 'Scan this PC'}
-	</Button>
-</PageHeader>
+<div class="smartcare">
+	<header class="topbar">
+		<div class="headline">
+			<span class="crumb"><Icon name="smartcare" size={13} /> Cleanup overview</span>
+			<h1>Smart Care</h1>
+			<p>Cleanup, storage and live health in one place. Nothing is removed until you confirm.</p>
+		</div>
+		<div class="top-actions">
+			<span class="status-chip">
+				<span class={`status-chip-dot${scanning ? ' scanning' : ''}`}></span>
+				{scanning ? 'Scanning' : scanDone ? 'Scan complete' : 'System ready'}
+			</span>
+		</div>
+	</header>
 
-<section class="bento">
-	<div class="hero">
+	<section class={`hero${scanning ? ' scanning' : ''}`} aria-labelledby="smartcare-hero-title">
 		<div class="hero-copy">
-			<div class="hero-kicker"><Icon name="shield-check" size={15} /> Cleanup overview</div>
-			<h2>
-				{#if scanning}
-					Checking your PC for clutter…
-				{:else if score === null}
-					Keep this PC fast and lean
-				{:else if score >= 85}
-					Your PC is in good shape
-				{:else}
-					Found a few things to tidy
-				{/if}
-			</h2>
-			<p>
-				{#if scanning}
-					Scans run in the background and can be cancelled at any time.
-				{:else if score === null}
-					Start with one scan. Smart Care finds reclaimable junk, stale app folders, and registry entries that no longer point anywhere.
-				{:else}
-					{formatBytes(junkBytes)} of junk, {leftovers.length} leftover folder{leftovers.length === 1 ? '' : 's'} and {registryIssues.length} registry issue{registryIssues.length === 1 ? '' : 's'} found.
-				{/if}
-			</p>
-			<div class="hero-actions">
-				{#if score !== null && safeJunkItems.length > 0}
-					<Button variant="primary" icon="cleanup" loading={cleaning} onclick={() => (confirmCleanOpen = true)}>
-						Clean safe junk · {formatBytes(safeJunkBytes)}
-					</Button>
-				{:else}
-					<Button variant="primary" icon="spark" loading={scanning} onclick={scanning ? () => { cancelled = true; if (currentJob) jobs.cancel(currentJob); } : scanAll}>
-						{scanning ? 'Scanning…' : score === null ? 'Run first scan' : 'Scan again'}
-					</Button>
-				{/if}
-				{#if score !== null}
-					<Button variant="hero" icon="cleanup" onclick={() => navigate('cleanup')}>
-						Open Cleanup
-					</Button>
-				{/if}
+			<div class="pill-row">
+				<span class="eyebrow-pill"><Icon name="smartcare" size={13} /> Smart scan</span>
+				<span class="muted-meta">Runs locally · nothing uploaded</span>
+			</div>
+			<h2 id="smartcare-hero-title">{heroTitle}</h2>
+			<p>{heroCopy}</p>
+			<div class="scan-row">
+				<Button
+					variant={scanning ? 'secondary' : 'primary'}
+					icon={scanning ? 'stop' : 'scan'}
+					onclick={scanning ? cancelScan : scanAll}
+				>
+					{scanning ? 'Cancel scan' : score === null ? 'Run smart scan' : 'Scan again'}
+				</Button>
+				<div class="scan-status" role="status" aria-live="polite">
+					<span class="status-dot" aria-hidden="true"></span>
+					<span>{scanning ? scanStage : scanDone ? 'Scan complete. Review what to clean.' : 'Ready when you are'}</span>
+				</div>
 			</div>
 		</div>
-		<div class="hero-visual" aria-hidden="true">
-			<span class="orb orb-a decorative"></span>
-			<span class="orb orb-b decorative"></span>
-			<ProgressRing value={score ?? 0} size={152} stroke={11}>
-				{#if score !== null}
-					<span class="ring-value">{score}</span>
-					<span class="ring-label">{scoreLabel}</span>
-				{:else}
-					<Icon name="spark" size={24} />
-					<span class="ring-label">Ready</span>
-				{/if}
-			</ProgressRing>
+		<div class="orb-wrap" aria-hidden="true">
+			<span class="spark s1"></span><span class="spark s2"></span><span class="spark s3"></span><span class="spark s4"></span>
+			<div class="scan-orb" style={`--orb-p:${orbPct}`}>
+				<div class="orb-core">
+					<img src={reviveIcon} alt="" />
+					<span class="orb-label">{orbLabel}</span>
+				</div>
+			</div>
 		</div>
-	</div>
+	</section>
 
-	<div class="stat-stack">
+	{#if scanning || currentJob}
+		<div class="scan-progress">
+			<JobProgress jobId={currentJob} fallbackPhase={scanStage} onCancel={() => (cancelled = true)} />
+		</div>
+	{/if}
+	{#if cleaning || cleanJobId}
+		<div class="scan-progress">
+			<JobProgress jobId={cleanJobId} fallbackPhase="Moving safe junk to Purge Bin" />
+		</div>
+	{/if}
+
+	<section class="stats" aria-label="System vitals">
 		<StatTile
 			label="CPU usage"
 			value={stats ? formatPercent(stats.cpu.usage) : '—'}
 			sub={stats ? `${stats.cpu.cores} cores · ${stats.cpu.brand.split('@')[0].trim()}` : 'Waiting for sampler'}
 			icon="cpu"
 			tone={stats && stats.cpu.usage > 85 ? 'danger' : stats && stats.cpu.usage > 65 ? 'warning' : 'default'}
+			progress={stats ? stats.cpu.usage : null}
+			meterTone="accent"
 		/>
 		<StatTile
 			label="Memory"
@@ -272,6 +297,9 @@
 			sub={stats ? `${formatBytes(stats.memory.available)} available of ${formatBytes(stats.memory.total)}` : 'Waiting for sampler'}
 			icon="memory"
 			tone={stats && stats.memory.percent > 90 ? 'danger' : stats && stats.memory.percent > 75 ? 'warning' : 'default'}
+			progress={stats ? stats.memory.percent : null}
+			meterTone="cyan"
+			tint="lavender"
 		/>
 		<StatTile
 			label="System disk free"
@@ -279,6 +307,8 @@
 			sub={systemDisk ? `${systemDisk.name || systemDisk.mountPoint} · ${formatPercent(100 - systemDisk.percent)} free` : 'Waiting for sampler'}
 			icon="disk"
 			tone={systemDisk && systemDisk.percent > 90 ? 'danger' : systemDisk && systemDisk.percent > 80 ? 'warning' : 'default'}
+			progress={systemDisk ? 100 - systemDisk.percent : null}
+			meterTone="green"
 		/>
 		<StatTile
 			label="Uptime"
@@ -286,100 +316,146 @@
 			sub={stats ? stats.hostname || stats.osName : 'Waiting for sampler'}
 			icon="clock"
 		/>
-	</div>
-</section>
-
-{#if scanning || currentJob}
-	<div class="scan-progress">
-		<JobProgress jobId={currentJob} fallbackPhase={scanStage} onCancel={() => (cancelled = true)} />
-	</div>
-{/if}
-{#if cleaning || cleanJobId}
-	<div class="scan-progress">
-		<JobProgress jobId={cleanJobId} fallbackPhase="Moving safe junk to Purge Bin" />
-	</div>
-{/if}
-
-{#if scanDone}
-	<section class="results">
-		<div class="section-head">
-			<h2>Scan results</h2>
-			<span class="section-note">Review before cleaning · cleaned items can be restored from the Purge Bin</span>
-		</div>
-		<div class="result-grid">
-			<Card>
-				<div class="result-top">
-					<span class="result-icon"><Icon name="cleanup" size={18} /></span>
-					<span class="result-title">Junk files</span>
-				</div>
-				<div class="result-value tabular">{formatBytes(junkBytes)}</div>
-				<div class="result-meta">
-					{junkCount} item{junkCount === 1 ? '' : 's'} · {safeJunkItems.length} safe to clean
-				</div>
-				<Button variant="soft" trailingIcon="chevron-right" onclick={() => navigate('cleanup')}>
-					Review cleanup
-				</Button>
-			</Card>
-
-			<Card>
-				<div class="result-top">
-					<span class="result-icon"><Icon name="folder" size={18} /></span>
-					<span class="result-title">Leftover folders</span>
-				</div>
-				<div class="result-value tabular">{leftovers.length}</div>
-				<div class="result-meta">
-					{formatBytes(leftoverBytes)} in folders with no installed app match
-				</div>
-				<Button variant="soft" trailingIcon="chevron-right" onclick={() => navigate('applications')}>
-					Review leftovers
-				</Button>
-			</Card>
-
-			<Card>
-				<div class="result-top">
-					<span class="result-icon"><Icon name="registry" size={18} /></span>
-					<span class="result-title">Registry issues</span>
-				</div>
-				<div class="result-value tabular">{registryIssues.length}</div>
-				<div class="result-meta">
-					{registryAdminCount} need administrator rights · backup created before changes
-				</div>
-				<Button variant="soft" trailingIcon="chevron-right" onclick={() => navigate('registry')}>
-					Review registry
-				</Button>
-			</Card>
-		</div>
 	</section>
-{:else if !scanning}
-	<section class="checks">
-		<div class="section-head">
-			<h2>What Smart Care checks</h2>
-		</div>
-		<div class="check-grid">
-			<Card>
-				<span class="check-icon"><Icon name="cleanup" size={17} /></span>
+
+	<div class="lower">
+		<section class="panel" aria-labelledby="groups-title">
+			<div class="panel-head">
 				<div>
-					<h3>System junk & caches</h3>
-					<p>Temp files, browser caches, update leftovers and shader caches that can be regenerated.</p>
+					<h3 id="groups-title">Cleanup groups</h3>
+					<p>Nothing is removed until you confirm. Cleaned items land in the Purge Bin first.</p>
 				</div>
-			</Card>
-			<Card>
-				<span class="check-icon"><Icon name="folder" size={17} /></span>
+				<span class="local-chip"><Icon name="lock" size={11} /> Local only</span>
+			</div>
+
+			{#if scanDone}
+				<div class="results-head">
+					<span>Found {formatBytes(junkBytes)} across {junkCount} item{junkCount === 1 ? '' : 's'}</span>
+					<span class="result-chip">{registryIssues.length} registry issue{registryIssues.length === 1 ? '' : 's'} flagged</span>
+				</div>
+				<div class="cat-list">
+					<button type="button" class="cat-row" onclick={() => navigate('cleanup')}>
+						<span class="row-icon"><Icon name="cleanup" size={16} /></span>
+						<span class="row-copy">
+							<strong>System junk &amp; caches</strong>
+							<small>{junkCount} item{junkCount === 1 ? '' : 's'} · {safeJunkItems.length} safe to clean</small>
+						</span>
+						<span class="cat-size tabular">{formatBytes(junkBytes)}</span>
+						<span class="row-arrow" aria-hidden="true"><Icon name="chevron-right" size={14} /></span>
+					</button>
+					<button type="button" class="cat-row" onclick={() => navigate('applications')}>
+						<span class="row-icon"><Icon name="folder" size={16} /></span>
+						<span class="row-copy">
+							<strong>Leftover folders</strong>
+							<small>{leftovers.length} folder{leftovers.length === 1 ? '' : 's'} with no installed app match</small>
+						</span>
+						<span class="cat-size tabular">{formatBytes(leftoverBytes)}</span>
+						<span class="row-arrow" aria-hidden="true"><Icon name="chevron-right" size={14} /></span>
+					</button>
+					<button type="button" class="cat-row" onclick={() => navigate('registry')}>
+						<span class="row-icon"><Icon name="registry" size={16} /></span>
+						<span class="row-copy">
+							<strong>Broken registry entries</strong>
+							<small>{registryAdminCount} need administrator rights · backup created before changes</small>
+						</span>
+						<span class="cat-size tabular">{registryIssues.length} issue{registryIssues.length === 1 ? '' : 's'}</span>
+						<span class="row-arrow" aria-hidden="true"><Icon name="chevron-right" size={14} /></span>
+					</button>
+				</div>
+				<div class="results-foot">
+					<div class="total-line">
+						<span class="muted">Safe junk ready to clean</span>
+						<strong class="total-value tabular">{formatBytes(safeJunkBytes)}</strong>
+					</div>
+					<Button
+						variant="primary"
+						icon="cleanup"
+						loading={cleaning}
+						disabled={safeJunkItems.length === 0}
+						onclick={() => (confirmCleanOpen = true)}
+					>
+						Clean safe junk
+					</Button>
+				</div>
+			{:else}
+				<div class="ghost-list">
+					<div class="ghost-row">
+						<span class="row-icon"><Icon name="cleanup" size={16} /></span>
+						<span class="row-copy">
+							<strong>System junk &amp; caches</strong>
+							<small>Temp files, browser caches, update leftovers and shader caches</small>
+						</span>
+						<span class="ghost-size">{scanning ? 'Scanning' : 'Awaiting scan'}</span>
+					</div>
+					<div class="ghost-row">
+						<span class="row-icon"><Icon name="folder" size={16} /></span>
+						<span class="row-copy">
+							<strong>Leftover folders</strong>
+							<small>Stale app folders in AppData and Program Files</small>
+						</span>
+						<span class="ghost-size">{scanning ? 'Scanning' : 'Awaiting scan'}</span>
+					</div>
+					<div class="ghost-row">
+						<span class="row-icon"><Icon name="registry" size={16} /></span>
+						<span class="row-copy">
+							<strong>Broken registry entries</strong>
+							<small>Uninstall entries, startup items and App Paths pointing nowhere</small>
+						</span>
+						<span class="ghost-size">{scanning ? 'Scanning' : 'Awaiting scan'}</span>
+					</div>
+				</div>
+				<p class="ghost-note"><Icon name="lock" size={12} /> Runs entirely on this PC. No account, no telemetry.</p>
+			{/if}
+		</section>
+
+		<section class="panel prefs" aria-labelledby="prefs-title">
+			<div class="panel-head">
 				<div>
-					<h3>Leftover folders</h3>
-					<p>Folders in AppData and Program Files that no longer match any installed application.</p>
+					<h3 id="prefs-title">Quick preferences</h3>
+					<p>Small choices that apply across the app, saved instantly.</p>
 				</div>
-			</Card>
-			<Card>
-				<span class="check-icon"><Icon name="registry" size={17} /></span>
-				<div>
-					<h3>Broken registry entries</h3>
-					<p>Uninstall entries, startup items and App Paths that point to files that no longer exist.</p>
+			</div>
+			<div class="pref-list">
+				<div class="pref-row">
+					<div class="pref-copy"><strong>Launch at Windows start-up</strong><span>Start quietly after you sign in</span></div>
+					<Toggle
+						checked={settings.value.launchAtStartup}
+						onChange={(value) => settings.update({ launchAtStartup: value })}
+						label="Launch at Windows start-up"
+					/>
 				</div>
-			</Card>
-		</div>
-	</section>
-{/if}
+				<div class="pref-row">
+					<div class="pref-copy"><strong>Taskbar monitor</strong><span>Keep CPU, RAM and disk beside the tray</span></div>
+					<Toggle
+						checked={settings.value.taskbarEnabled}
+						onChange={(value) => settings.update({ taskbarEnabled: value })}
+						label="Taskbar monitor"
+					/>
+				</div>
+				<div class="pref-row">
+					<div class="pref-copy"><strong>Show CPU on monitor</strong><span>Include CPU usage in the compact overlay</span></div>
+					<Toggle
+						checked={settings.value.taskbarMetrics.showCpu}
+						onChange={(value) => updateTaskbarMetric('showCpu', value)}
+						label="Show CPU on monitor"
+					/>
+				</div>
+				<div class="pref-row">
+					<div class="pref-copy"><strong>Show network speed</strong><span>Upload and download rates on the monitor</span></div>
+					<Toggle
+						checked={settings.value.taskbarMetrics.showNetwork}
+						onChange={(value) => updateTaskbarMetric('showNetwork', value)}
+						label="Show network speed"
+					/>
+				</div>
+			</div>
+			<div class="pref-foot">
+				<span><Icon name="shield" size={12} /> Everything stays local.</span>
+				<button type="button" class="pref-link" onclick={() => navigate('settings')}>All settings <Icon name="chevron-right" size={12} /></button>
+			</div>
+		</section>
+	</div>
+</div>
 
 <Dialog
 	open={confirmCleanOpen}
@@ -394,276 +470,697 @@
 />
 
 <style>
-	.bento {
+	.smartcare {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-4);
-		margin-bottom: var(--space-6);
+		gap: 14px;
+	}
+
+	.topbar {
+		display: flex;
+		align-items: flex-end;
+		justify-content: space-between;
+		gap: 16px;
+		flex-wrap: wrap;
+		padding: 4px 4px 2px;
+	}
+
+	.headline {
+		min-width: 0;
+	}
+
+	.crumb {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		font-size: 10.5px;
+		font-weight: 620;
+		color: var(--accent);
+	}
+
+	.headline h1 {
+		margin: 5px 0 4px;
+		font-size: clamp(25px, 2.4vw, 31px);
+		line-height: 1.1;
+		letter-spacing: -0.035em;
+		font-weight: 680;
+	}
+
+	.headline p {
+		margin: 0;
+		color: var(--text-2);
+		font-size: 12px;
+	}
+
+	.top-actions {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		flex-wrap: wrap;
+		justify-content: flex-end;
+	}
+
+	.status-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		height: 30px;
+		padding: 0 11px;
+		border-radius: 10px;
+		background: var(--surface-1);
+		border: 1px solid var(--card-border);
+		backdrop-filter: blur(14px);
+		-webkit-backdrop-filter: blur(14px);
+		font-size: 10.5px;
+		font-weight: 620;
+		color: var(--success);
+		white-space: nowrap;
+	}
+
+	.status-chip-dot {
+		width: 6px;
+		height: 6px;
+		border-radius: 50%;
+		background: var(--success);
+		box-shadow: 0 0 0 3px var(--success-soft);
+	}
+
+	.status-chip-dot.scanning {
+		background: var(--accent);
+		box-shadow: 0 0 0 3px var(--accent-soft);
+		animation: pulse 1.2s ease-in-out infinite;
 	}
 
 	.hero {
 		position: relative;
-		display: flex;
+		display: grid;
+		grid-template-columns: minmax(0, 1.08fr) minmax(230px, 0.92fr);
+		gap: 18px;
 		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-6);
-		min-height: 236px;
-		padding: 26px 30px;
-		border-radius: var(--radius-xl);
-		border: 1px solid var(--hero-hairline);
-		background:
-			radial-gradient(120% 140% at 12% 0%, var(--hero-glow-1) 0%, transparent 55%),
-			radial-gradient(100% 110% at 92% 8%, var(--hero-glow-2) 0%, transparent 52%),
-			linear-gradient(180deg, var(--hero-from) 0%, var(--hero-to) 100%);
-		color: var(--hero-text);
+		min-height: 268px;
+		padding: 26px 28px;
+		border-radius: var(--radius-2xl);
+		background: var(--hero-card-bg), var(--surface-1);
+		backdrop-filter: blur(var(--glass-blur)) saturate(145%);
+		-webkit-backdrop-filter: blur(var(--glass-blur)) saturate(145%);
+		border: 1px solid var(--card-border);
+		box-shadow: var(--card-shadow);
 		overflow: hidden;
+	}
+
+	.hero::before {
+		content: '';
+		position: absolute;
+		width: 360px;
+		height: 360px;
+		right: -60px;
+		top: -160px;
+		border-radius: 50%;
+		background: radial-gradient(circle at 40% 40%, var(--accent-soft), transparent 68%);
+		pointer-events: none;
+	}
+
+	:global([data-profile='low']) .hero,
+	:global([data-profile='low']) .panel {
+		background: var(--surface-solid);
+		backdrop-filter: none;
+		-webkit-backdrop-filter: none;
 	}
 
 	.hero-copy {
 		position: relative;
 		z-index: 1;
-		flex: 1;
 		min-width: 0;
-		max-width: 600px;
 	}
 
-	.hero-kicker {
+	.pill-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 10px;
+		margin-bottom: 13px;
+	}
+
+	.eyebrow-pill {
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
-		font-size: var(--text-small);
-		font-weight: 500;
-		color: var(--hero-muted);
-		margin-bottom: 10px;
+		height: 26px;
+		padding: 0 10px;
+		border-radius: 9px;
+		background: var(--accent-soft);
+		color: var(--accent-strong);
+		font-size: 10.5px;
+		font-weight: 650;
 	}
 
-	.hero h2 {
-		font-size: var(--text-h1);
-		line-height: 1.16;
-		font-weight: 600;
-		letter-spacing: -0.025em;
-	}
-
-	.hero p {
-		margin-top: 10px;
-		font-size: var(--text-body);
-		line-height: 1.55;
-		color: var(--hero-muted);
-	}
-
-	.hero-actions {
-		display: flex;
-		gap: var(--space-2);
-		margin-top: 20px;
-		flex-wrap: wrap;
-	}
-
-	.hero-visual {
-		position: relative;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		flex-shrink: 0;
-		width: 176px;
-		height: 176px;
-	}
-
-	.orb {
-		position: absolute;
-		border-radius: 50%;
-		pointer-events: none;
-	}
-
-	.orb-a {
-		width: 170px;
-		height: 170px;
-		background: radial-gradient(circle at 35% 30%, rgba(140, 193, 255, 0.4), rgba(90, 167, 255, 0.05) 68%);
-	}
-
-	.orb-b {
-		width: 90px;
-		height: 90px;
-		right: -22px;
-		bottom: -12px;
-		background: radial-gradient(circle at 40% 35%, rgba(120, 210, 255, 0.28), transparent 70%);
-	}
-
-	.hero-visual :global(.ring) {
-		position: relative;
-		z-index: 1;
-	}
-
-	.hero-visual :global(circle:first-child) {
-		stroke: rgba(255, 255, 255, 0.14);
-	}
-
-	.hero-visual :global(.arc) {
-		stroke: var(--accent-strong);
-	}
-
-	.ring-value {
-		font-size: 34px;
-		font-weight: 600;
-		line-height: 36px;
-		letter-spacing: -0.02em;
-		color: var(--hero-text);
-		font-variant-numeric: tabular-nums;
-	}
-
-	.ring-label {
-		margin-top: 2px;
-		font-size: var(--text-caption);
-		color: var(--hero-muted);
-	}
-
-	.stat-stack {
-		display: grid;
-		grid-template-columns: repeat(4, minmax(0, 1fr));
-		gap: var(--space-3);
-	}
-
-	.stat-stack :global(.tile) {
-		height: 100%;
-	}
-
-	.scan-progress {
-		margin-bottom: var(--space-6);
-	}
-
-	.section-head {
-		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
-		gap: var(--space-4);
-		margin-bottom: var(--space-3);
-		flex-wrap: wrap;
-	}
-
-	.section-head h2 {
-		font-size: var(--text-h3);
-		font-weight: 600;
-		letter-spacing: -0.01em;
-	}
-
-	.section-note {
-		font-size: var(--text-small);
+	.muted-meta {
+		font-size: 10.5px;
 		color: var(--text-3);
 	}
 
-	.result-grid {
-		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: var(--space-4);
-		margin-bottom: var(--space-6);
+	.hero h2 {
+		margin: 0 0 10px;
+		font-size: clamp(31px, 3.2vw, 41px);
+		line-height: 1.03;
+		letter-spacing: -0.045em;
+		font-weight: 700;
 	}
 
-	.result-grid :global(.card) {
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-		padding: 20px;
+	.hero p {
+		margin: 0;
+		max-width: 46ch;
+		color: var(--text-2);
+		font-size: 12.5px;
+		line-height: 1.55;
 	}
 
-	.result-top {
+	.scan-row {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: 8px;
+		gap: 12px;
+		margin-top: 20px;
 	}
 
-	.result-icon {
+	.scan-status {
 		display: inline-flex;
 		align-items: center;
-		justify-content: center;
-		width: 32px;
-		height: 32px;
-		border-radius: 10px;
+		gap: 6px;
+		min-height: 30px;
+		max-width: 245px;
+		color: var(--text-3);
+		font-size: 10.5px;
+		line-height: 1.35;
+	}
+
+	.status-dot {
+		width: 5px;
+		height: 5px;
+		border-radius: 50%;
+		background: var(--success);
+		flex: none;
+	}
+
+	.hero.scanning .status-dot {
+		background: var(--accent);
+		animation: pulse 1s ease-in-out infinite;
+	}
+
+	.orb-wrap {
+		position: relative;
+		display: grid;
+		place-items: center;
+		min-height: 220px;
+		z-index: 1;
+	}
+
+	.scan-orb {
+		width: 196px;
+		height: 196px;
+		border-radius: 50%;
+		position: relative;
+		display: grid;
+		place-items: center;
+		background: conic-gradient(from -90deg, var(--accent) calc(var(--orb-p, 0) * 1%), var(--orb-track) 0);
+		box-shadow:
+			inset 0 0 0 1px var(--card-border),
+			0 22px 44px -26px var(--accent-glow);
+		transition: scale 0.35s cubic-bezier(0.2, 0.9, 0.2, 1);
+	}
+
+	.scan-orb::before {
+		content: '';
+		position: absolute;
+		inset: 10px;
+		border-radius: 50%;
+		background: var(--orb-core);
+		backdrop-filter: blur(18px);
+		-webkit-backdrop-filter: blur(18px);
+		box-shadow:
+			inset 0 1px 0 rgba(255, 255, 255, 0.95),
+			inset 0 -14px 24px rgba(171, 158, 255, 0.18);
+	}
+
+	.orb-core {
+		position: relative;
+		z-index: 1;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 8px;
+	}
+
+	.orb-core img {
+		width: 86px;
+		height: 86px;
+		object-fit: contain;
+		border-radius: 24px;
+		filter: drop-shadow(0 14px 20px rgba(52, 33, 175, 0.36));
+	}
+
+	.orb-label {
+		display: inline-flex;
+		align-items: center;
+		height: 20px;
+		padding: 0 9px;
+		border-radius: 7px;
+		background: var(--surface-hover);
+		border: 1px solid var(--card-border);
+		font-size: 9.5px;
+		font-weight: 650;
+		color: var(--accent-strong);
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+		box-shadow: 0 3px 8px -4px var(--accent-glow);
+	}
+
+	.hero.scanning .scan-orb {
+		animation: orbBreathe 2.2s ease-in-out infinite;
+	}
+
+	.hero.scanning .orb-core img {
+		animation: iconFloat 1.8s ease-in-out infinite;
+	}
+
+	@keyframes orbBreathe {
+		0%,
+		100% {
+			scale: 1;
+		}
+		50% {
+			scale: 1.025;
+		}
+	}
+
+	@keyframes iconFloat {
+		0%,
+		100% {
+			translate: 0 0;
+		}
+		50% {
+			translate: 0 -4px;
+		}
+	}
+
+	.spark {
+		position: absolute;
+		width: 11px;
+		height: 11px;
+		pointer-events: none;
+		clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+		background: var(--gold);
+		opacity: 0.9;
+	}
+
+	.spark.s1 {
+		top: 16px;
+		left: 18%;
+	}
+
+	.spark.s2 {
+		top: 44px;
+		right: 12%;
+		width: 8px;
+		height: 8px;
+		background: var(--cyan);
+	}
+
+	.spark.s3 {
+		bottom: 24px;
+		left: 22%;
+		width: 7px;
+		height: 7px;
+		background: var(--accent-2);
+	}
+
+	.spark.s4 {
+		bottom: 54px;
+		right: 19%;
+		width: 9px;
+		height: 9px;
+		background: var(--text-3);
+		opacity: 0.55;
+	}
+
+	.hero.scanning .spark {
+		animation: softPulse 1.15s ease-in-out infinite;
+	}
+
+	@keyframes softPulse {
+		0%,
+		100% {
+			opacity: 0.45;
+		}
+		50% {
+			opacity: 1;
+		}
+	}
+
+	.scan-progress :global(.job) {
+		margin-bottom: 0;
+		background: var(--card-sheen), var(--surface-1);
+		border: 1px solid var(--card-border);
+		border-radius: var(--radius-lg);
+		box-shadow: var(--card-shadow);
+		backdrop-filter: blur(var(--glass-blur));
+		-webkit-backdrop-filter: blur(var(--glass-blur));
+	}
+
+	.stats {
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		gap: 12px;
+	}
+
+	.lower {
+		display: grid;
+		grid-template-columns: minmax(0, 1.42fr) minmax(260px, 0.88fr);
+		gap: 14px;
+		align-items: stretch;
+	}
+
+	.panel {
+		border-radius: var(--radius-2xl);
+		padding: 19px 20px;
+		background: var(--card-sheen), var(--surface-1);
+		backdrop-filter: blur(var(--glass-blur)) saturate(145%);
+		-webkit-backdrop-filter: blur(var(--glass-blur)) saturate(145%);
+		border: 1px solid var(--card-border);
+		box-shadow: var(--card-shadow);
+		min-width: 0;
+		position: relative;
+	}
+
+	.panel-head {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: 12px;
+		margin-bottom: 12px;
+	}
+
+	.panel-head h3 {
+		margin: 0;
+		font-size: 14px;
+		font-weight: 660;
+		letter-spacing: -0.015em;
+	}
+
+	.panel-head p {
+		margin: 3px 0 0;
+		color: var(--text-3);
+		font-size: 10px;
+		line-height: 1.4;
+	}
+
+	.local-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		height: 24px;
+		padding: 0 8px;
+		border-radius: 8px;
+		background: var(--surface-hover);
+		border: 1px solid var(--card-border);
+		color: var(--text-3);
+		font-size: 9px;
+		white-space: nowrap;
+		flex-shrink: 0;
+	}
+
+	.ghost-list,
+	.cat-list {
+		display: flex;
+		flex-direction: column;
+		gap: 7px;
+	}
+
+	.ghost-row,
+	.cat-row {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		width: 100%;
+		padding: 10px 11px;
+		border-radius: 16px;
+		border: 1px solid var(--card-border);
+		background: var(--surface-hover);
+		text-align: left;
+	}
+
+	.cat-row {
+		cursor: pointer;
+		transition:
+			background-color var(--dur-fast) var(--ease-out),
+			border-color var(--dur-fast) var(--ease-out),
+			scale 0.16s var(--ease-out);
+	}
+
+	.cat-row:hover {
+		background: var(--surface-active);
+		border-color: var(--hairline-strong);
+	}
+
+	.cat-row:active {
+		scale: 0.986;
+	}
+
+	.row-icon {
+		width: 34px;
+		height: 34px;
+		border-radius: 11px;
+		flex: none;
+		display: grid;
+		place-items: center;
 		background: var(--accent-soft);
 		color: var(--accent);
 	}
 
-	.result-title {
-		font-size: var(--text-body-sm);
-		font-weight: 500;
-		color: var(--text-2);
-	}
-
-	.result-value {
-		margin-top: 8px;
-		font-size: var(--text-h1);
-		font-weight: 600;
-		letter-spacing: -0.02em;
-		line-height: 1;
-	}
-
-	.result-meta {
-		flex: 1;
-		font-size: var(--text-small);
-		color: var(--text-3);
-		margin-bottom: 10px;
-		min-height: 36px;
-	}
-
-	.result-grid :global(.btn) {
-		justify-content: space-between;
-		width: 100%;
-	}
-
-	.check-grid {
-		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: var(--space-4);
-	}
-
-	.check-grid :global(.card) {
+	.row-copy {
 		display: flex;
-		gap: 12px;
-		align-items: flex-start;
-		padding: 18px;
+		flex-direction: column;
+		gap: 2px;
+		flex: 1;
+		min-width: 0;
 	}
 
-	.check-icon {
+	.row-copy strong {
+		font-size: 11.5px;
+		font-weight: 600;
+	}
+
+	.row-copy small {
+		color: var(--text-3);
+		font-size: 9.5px;
+		line-height: 1.3;
+	}
+
+	.ghost-size {
+		font-size: 9px;
+		color: var(--text-3);
+		white-space: nowrap;
+	}
+
+	.cat-size {
+		font-size: 11.5px;
+		font-weight: 650;
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+	}
+
+	.row-arrow {
+		display: grid;
+		place-items: center;
+		color: var(--text-3);
+		flex: none;
+	}
+
+	.ghost-note {
+		margin: 10px 0 0;
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		color: var(--text-3);
+		font-size: 9.5px;
+	}
+
+	.results-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 8px;
+		margin-bottom: 8px;
+		color: var(--text-3);
+		font-size: 9.5px;
+	}
+
+	.result-chip {
 		display: inline-flex;
 		align-items: center;
-		justify-content: center;
-		width: 34px;
-		height: 34px;
-		border-radius: 10px;
-		background: var(--surface-2);
-		color: var(--accent);
-		flex-shrink: 0;
+		padding: 4px 8px;
+		border-radius: 7px;
+		background: var(--warning-soft);
+		color: var(--warning);
+		font-size: 9px;
+		font-weight: 620;
 	}
 
-	.check-grid h3 {
-		font-size: var(--text-body);
+	.results-foot {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		margin-top: 11px;
+		padding-top: 11px;
+		border-top: 1px solid var(--hairline);
+	}
+
+	.total-line {
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
+	}
+
+	.total-line .muted {
+		color: var(--text-3);
+		font-size: 9px;
+	}
+
+	.total-value {
+		font-size: 19px;
+		letter-spacing: -0.025em;
+		font-weight: 675;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.results-foot :global(.btn) {
+		min-width: 150px;
+	}
+
+	.prefs {
+		display: flex;
+		flex-direction: column;
+	}
+
+	.pref-list {
+		display: flex;
+		flex-direction: column;
+		margin-top: 1px;
+	}
+
+	.pref-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		padding: 10px 0;
+		border-top: 1px solid var(--hairline);
+	}
+
+	.pref-row:first-child {
+		border-top: 0;
+		padding-top: 2px;
+	}
+
+	.pref-copy {
+		min-width: 0;
+	}
+
+	.pref-copy strong {
+		display: block;
+		font-size: 11px;
 		font-weight: 600;
-		margin-bottom: 3px;
 	}
 
-	.check-grid p {
-		font-size: var(--text-small);
-		color: var(--text-2);
-		line-height: 1.5;
+	.pref-copy span {
+		display: block;
+		margin-top: 2px;
+		color: var(--text-3);
+		font-size: 9px;
+		line-height: 1.35;
 	}
 
-	@media (max-width: 900px) {
-		.stat-stack,
-		.result-grid,
-		.check-grid {
+	.pref-foot {
+		margin-top: auto;
+		padding-top: 10px;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		color: var(--text-3);
+		font-size: 9px;
+	}
+
+	.pref-foot > span {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+	}
+
+	.pref-link {
+		display: inline-flex;
+		align-items: center;
+		gap: 3px;
+		color: var(--accent-strong);
+		font-size: 9.5px;
+		font-weight: 620;
+		white-space: nowrap;
+	}
+
+	.pref-link:hover {
+		text-decoration: underline;
+	}
+
+	@media (max-width: 1120px) {
+		.lower {
+			grid-template-columns: 1fr;
+		}
+	}
+
+	@media (max-width: 920px) {
+		.hero {
+			grid-template-columns: 1fr;
+			padding: 22px;
+		}
+
+		.orb-wrap {
+			min-height: 170px;
+			order: -1;
+		}
+
+		.scan-orb {
+			width: 158px;
+			height: 158px;
+		}
+
+		.orb-core img {
+			width: 68px;
+			height: 68px;
+		}
+
+		.stats {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
+	}
 
-		.hero {
-			flex-wrap: wrap;
-			min-height: 0;
+	@media (max-width: 640px) {
+		.stats {
+			grid-template-columns: 1fr;
 		}
 
-		.hero-visual {
-			width: 142px;
-			height: 142px;
+		.results-foot {
+			flex-direction: column;
+			align-items: stretch;
 		}
 
-		.hero-visual :global(.ring) {
-			transform: scale(0.9);
+		.results-foot :global(.btn) {
+			width: 100%;
+		}
+
+		.row-copy small {
+			display: none;
 		}
 	}
 </style>
