@@ -102,6 +102,10 @@ Run `npm run check`, `npm run check:rust` and `npm run test:rust` before submitt
 
 Bug reports, documentation improvements, design feedback and focused code changes are welcome as proposed contributions. For larger changes, discuss the idea in an [issue](https://github.com/im-srr/revive-pc-cleaner/issues) before starting. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Author
+
+Created and maintained by [Md. Abu Rasel (@im-srr)](https://github.com/im-srr).
+
 ## License
 
 Revive PC Cleaner is released under the [MIT License](LICENSE). Existing copyright and attribution remain unchanged.
