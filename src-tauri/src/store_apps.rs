@@ -92,7 +92,7 @@ fn read_package(package: &windows::ApplicationModel::Package) -> Option<StoreApp
 }
 
 /// Package names that are part of the Windows shell/runtime/OEM update stack.
-/// They stay listed but are never removable from PC Cleaner.
+/// They stay listed but are never removable from Revive PC Cleaner.
 pub fn is_protected_package_name(package_name: &str) -> bool {
     let lower = package_name.to_ascii_lowercase();
     matches!(
@@ -205,7 +205,7 @@ fn remove_full_names(
             .map_err(|e| format!("Could not start removal of {display_name}: {e}"))?;
         operation.get().map_err(|e| {
             format!(
-                "Windows could not remove {display_name}: {e}. If Windows requires elevation, restart PC Cleaner as administrator and try again."
+                "Windows could not remove {display_name}: {e}. If Windows requires elevation, restart Revive PC Cleaner as administrator and try again."
             )
         })?;
     }

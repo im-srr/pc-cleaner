@@ -316,7 +316,7 @@
 {:else if tab === 'store'}
 	<div class="note">
 		<Icon name="info" size={15} />
-		<span>Store packages are read and removed through native Windows package APIs — no PowerShell. Windows shell/runtime packages are marked Protected and never removed; user apps are reinstallable from Microsoft Store. Removing may require restarting PC Cleaner as administrator if Windows blocks it.</span>
+		<span>Store packages are read and removed through native Windows package APIs — no PowerShell. Windows shell/runtime packages are marked Protected and never removed; user apps are reinstallable from Microsoft Store. Removing may require restarting Revive PC Cleaner as administrator if Windows blocks it.</span>
 	</div>
 	<div class="toolbar">
 		<div class="toolbar-left">
@@ -478,7 +478,7 @@
 	open={bloatTarget !== null}
 	title={bloatTarget ? `Remove ${bloatTarget.displayName}?` : ''}
 	message={bloatTarget
-		? `${bloatTarget.description} This removes the app for your user account; you can reinstall it from Microsoft Store. If Windows blocks removal, restart PC Cleaner as administrator and try again.`
+		? `${bloatTarget.description} This removes the app for your user account; you can reinstall it from Microsoft Store. If Windows blocks removal, restart Revive PC Cleaner as administrator and try again.`
 		: ''}
 	confirmLabel="Remove app"
 	danger
@@ -490,7 +490,7 @@
 	open={uninstallTarget !== null}
 	title={uninstallTarget ? `Uninstall ${uninstallTarget.name}?` : ''}
 	message={uninstallTarget
-		? `The application's own uninstaller will open. Follow its prompts; when it finishes you stay on Installed apps and can review leftovers later in Leftover Finder.${uninstallTarget.requiresAdmin ? ' This app needs administrator rights — if PC Cleaner is not elevated, restart it as administrator first.' : ''}`
+		? `The application's own uninstaller will open. Follow its prompts; when it finishes you stay on Installed apps and can review leftovers later in Leftover Finder.${uninstallTarget.requiresAdmin ? ' This app needs administrator rights — if Revive PC Cleaner is not elevated, restart it as administrator first.' : ''}`
 		: ''}
 	confirmLabel="Run uninstaller"
 	danger

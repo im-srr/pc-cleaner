@@ -160,7 +160,7 @@ fn is_system_folder(norm: &str) -> bool {
             | "d3dscache"
             | "npmcache"
             | "nodemodules"
-            | "pc-cleaner"
+            | "revive-pc-cleaner" | "pc-cleaner"
     )
 }
 

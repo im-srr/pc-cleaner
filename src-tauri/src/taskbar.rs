@@ -805,7 +805,7 @@ mod platform {
             });
             let worker_inner = inner.clone();
             let spawned = thread::Builder::new()
-                .name("pc-cleaner-taskbar".into())
+                .name("revive-pc-cleaner-taskbar".into())
                 .spawn(move || worker_main(worker_inner));
             if let Err(err) = spawned {
                 log::warn!("taskbar overlay: could not start worker thread: {err}");
@@ -1066,7 +1066,7 @@ mod platform {
 
                 let ex_style = WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST;
                 let class = wide(WINDOW_CLASS);
-                let title = wide("PC Cleaner Taskbar Monitor");
+                let title = wide("Revive PC Cleaner Taskbar Monitor");
                 let hwnd = CreateWindowExW(
                     ex_style,
                     PCWSTR::from_raw(class.as_ptr()),

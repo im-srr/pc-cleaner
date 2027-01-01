@@ -42,7 +42,7 @@
 		{ key: 'showDisk', label: 'Disk', icon: 'disk' },
 	];
 
-	const LAST_EXPORT_KEY = 'pc-cleaner.lastExportPath';
+	const LAST_EXPORT_KEY = 'revive-pc-cleaner.lastExportPath';
 
 	let {
 		navigate: _navigate,
@@ -256,7 +256,7 @@
 			} catch (relaunchError) {
 				// On Windows the installer normally restarts the app itself.
 				console.warn('Relaunch after update failed', relaunchError);
-				updateMessage = `Update v${update.version} installed. Restart PC Cleaner to finish.`;
+				updateMessage = `Update v${update.version} installed. Restart Revive PC Cleaner to finish.`;
 			}
 		} catch (e) {
 			updateBusy = 'idle';
@@ -298,7 +298,7 @@
 		if (!importPath.trim()) {
 			toasts.info(
 				'Choose an export first',
-				'Export your settings or paste the path of a settings JSON file in the PC-Cleaner exports folder.',
+				'Export your settings or paste the path of a settings JSON file in the Revive PC Cleaner exports folder.',
 			);
 			return;
 		}
@@ -469,7 +469,7 @@
 				<span>Show taskbar monitor</span>
 				<span class="hint">
 					Off by default. Transparent, fixed-column native text docked beside the system tray. When enabled,
-					closing the main window minimizes PC Cleaner to the tray and keeps the monitor running in the
+					closing the main window minimizes Revive PC Cleaner to the tray and keeps the monitor running in the
 					background. Right-click the monitor panel (or the tray icon) for Check for updates, Help, About and
 					Exit.
 				</span>
@@ -522,7 +522,7 @@
 		<div class="section-head">
 			<div>
 				<h2>Windows startup</h2>
-				<p>Choose whether PC Cleaner opens automatically when you sign in to Windows.</p>
+				<p>Choose whether Revive PC Cleaner opens automatically when you sign in to Windows.</p>
 			</div>
 			{#if settings.value.launchAtStartup}
 				<Badge variant="info">Enabled</Badge>
@@ -534,7 +534,7 @@
 			<div class="label">
 				<span>Open in start-up</span>
 				<span class="hint">
-					Adds PC Cleaner to your per-user Windows startup list (HKCU Run, no administrator rights needed).
+					Adds Revive PC Cleaner to your per-user Windows startup list (HKCU Run, no administrator rights needed).
 					If the taskbar monitor is enabled, it starts quietly in the system tray. Turning this off removes the
 					startup entry.
 				</span>
@@ -613,7 +613,7 @@
 			<div>
 				<h2>Settings backup</h2>
 				<p>
-					Export your preferences to a timestamped JSON file under <span class="mono">%APPDATA%\PC-Cleaner\exports</span>
+					Export your preferences to a timestamped JSON file under <span class="mono">%APPDATA%\Revive PC Cleaner\exports</span>
 					and import them back later. Exports stay on this PC and import paths are validated before use.
 				</p>
 			</div>
@@ -641,7 +641,7 @@
 					type="text"
 					class="backup-input mono"
 					bind:value={importPath}
-					placeholder="...\PC-Cleaner\exports\settings-YYYYMMDD-HHMMSS.json"
+					placeholder="...\Revive PC Cleaner\exports\settings-YYYYMMDD-HHMMSS.json"
 					aria-label="Settings export file path"
 					spellcheck="false"
 					onkeydown={(e) => {
@@ -657,7 +657,7 @@
 		<div class="section-head">
 			<div>
 				<h2>Administrator</h2>
-				<p>PC Cleaner runs as a standard user. System-wide fixes ask for an elevated restart only when needed.</p>
+				<p>Normal launches request administrator rights. The quiet sign-in startup stays non-elevated so your taskbar monitor can start without a UAC prompt.</p>
 			</div>
 			{#if isAdmin}
 				<Badge variant="safe" icon="shield-check">Administrator</Badge>
@@ -680,7 +680,7 @@
 		<div class="section-head">
 			<div>
 				<h2>About</h2>
-				<p>PC Cleaner {__APP_VERSION__} · MIT License · <button type="button" class="link" onclick={openReleasesSafe}>View releases on GitHub</button></p>
+				<p>Revive PC Cleaner {__APP_VERSION__} · MIT License · <button type="button" class="link" onclick={openReleasesSafe}>View releases on GitHub</button></p>
 			</div>
 		</div>
 		<div class="setting-row">
@@ -711,7 +711,7 @@
 
 <Dialog
 	open={updateDialogOpen && pendingInfo !== null}
-	title={pendingInfo ? `Update to PC Cleaner v${pendingInfo.version}?` : 'Update available'}
+	title={pendingInfo ? `Update to Revive PC Cleaner v${pendingInfo.version}?` : 'Update available'}
 	confirmLabel="Download & install"
 	cancelLabel="Later"
 	onCancel={() => {
@@ -767,7 +767,7 @@
 <Dialog
 	open={importConfirmOpen}
 	title="Import settings from this export?"
-	message={`Current settings will be replaced by the values in ${importPath.trim() || 'the selected export'}. Only validated .json files inside the PC-Cleaner exports folder can be imported.`}
+	message={`Current settings will be replaced by the values in ${importPath.trim() || 'the selected export'}. Only validated .json files inside the Revive PC Cleaner exports folder can be imported.`}
 	confirmLabel="Import settings"
 	danger
 	onCancel={() => (importConfirmOpen = false)}

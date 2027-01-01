@@ -54,10 +54,10 @@ fn query_latest_release_url() -> Result<String, String> {
         }
     }
 
-    let agent = wide("PC-Cleaner");
+    let agent = wide("Revive PC Cleaner");
     let host = wide("github.com");
     let verb = wide("HEAD");
-    let path = wide("/im-srr/pc-cleaner/releases/latest");
+    let path = wide("/im-srr/revive-pc-cleaner/releases/latest");
 
     unsafe {
         let session_raw = WinHttpOpen(
@@ -142,7 +142,7 @@ fn query_latest_release_url() -> Result<String, String> {
 
 /// Release assets the updater size probe may request. Kept strict so the
 /// command can never be pointed at an arbitrary host or path.
-const UPDATE_DOWNLOAD_PREFIX: &str = "https://github.com/im-srr/pc-cleaner/releases/download/";
+const UPDATE_DOWNLOAD_PREFIX: &str = "https://github.com/im-srr/revive-pc-cleaner/releases/download/";
 
 /// Splits a GitHub release asset URL into `(host, path)` after validating that
 /// it points at this project's release downloads on github.com.
@@ -156,7 +156,7 @@ fn validate_asset_url(url: &str) -> Result<(String, String), String> {
     }
     Ok((
         "github.com".to_string(),
-        format!("/im-srr/pc-cleaner/releases/download/{rest}"),
+        format!("/im-srr/revive-pc-cleaner/releases/download/{rest}"),
     ))
 }
 
@@ -182,7 +182,7 @@ fn probe_size_windows(url: &str) -> Result<Option<u64>, String> {
     }
 
     let (host, path_str) = validate_asset_url(url)?;
-    let agent = wide("PC-Cleaner");
+    let agent = wide("Revive PC Cleaner");
     let host_w = wide(&host);
     let verb = wide("HEAD");
     let path_w = wide(&path_str);
@@ -351,10 +351,10 @@ fn fetch_releases_json() -> Result<String, String> {
         }
     }
 
-    let agent = wide("PC-Cleaner");
+    let agent = wide("Revive PC Cleaner");
     let host = wide("api.github.com");
     let verb = wide("GET");
-    let path = wide("/repos/im-srr/pc-cleaner/releases?per_page=100");
+    let path = wide("/repos/im-srr/revive-pc-cleaner/releases?per_page=100");
     unsafe {
         let session_raw = WinHttpOpen(
             PCWSTR::from_raw(agent.as_ptr()),
@@ -451,7 +451,7 @@ fn parse_github_stats(json: &str) -> Result<GithubStats, String> {
         .ok_or_else(|| "Unexpected GitHub releases response".to_string())?;
     let mut downloads = 0u64;
     let mut latest: Option<String> = None;
-    let mut release_url = "https://github.com/im-srr/pc-cleaner/releases/latest".to_string();
+    let mut release_url = "https://github.com/im-srr/revive-pc-cleaner/releases/latest".to_string();
     for release in releases {
         if release.get("draft").and_then(|v| v.as_bool()).unwrap_or(false) {
             continue;
@@ -471,7 +471,7 @@ fn parse_github_stats(json: &str) -> Result<GithubStats, String> {
                 let tag = tag.trim().trim_start_matches('v').to_string();
                 if parse_version(&tag) != (0, 0, 0) {
                     if let Some(url) = release.get("html_url").and_then(|v| v.as_str()) {
-                        if url.starts_with("https://github.com/im-srr/pc-cleaner/") {
+                        if url.starts_with("https://github.com/im-srr/revive-pc-cleaner/") {
                             release_url = url.to_string();
                         }
                     }
@@ -560,8 +560,8 @@ mod tests {
     #[test]
     fn parses_github_stats_downloads_and_latest() {
         let json = r#"[
-            {"tag_name":"v9.9.9","html_url":"https://github.com/im-srr/pc-cleaner/releases/tag/v9.9.9","draft":false,"assets":[{"download_count":12},{"download_count":30}]},
-            {"tag_name":"v0.1.0","html_url":"https://github.com/im-srr/pc-cleaner/releases/tag/v0.1.0","draft":false,"assets":[{"download_count":5}]},
+            {"tag_name":"v9.9.9","html_url":"https://github.com/im-srr/revive-pc-cleaner/releases/tag/v9.9.9","draft":false,"assets":[{"download_count":12},{"download_count":30}]},
+            {"tag_name":"v0.1.0","html_url":"https://github.com/im-srr/revive-pc-cleaner/releases/tag/v0.1.0","draft":false,"assets":[{"download_count":5}]},
             {"tag_name":"v0.0.1","draft":true,"assets":[{"download_count":99}]}
         ]"#;
         let stats = parse_github_stats(json).expect("valid GitHub payload");
@@ -574,18 +574,18 @@ mod tests {
     #[test]
     fn asset_url_validation() {
         let ok = validate_asset_url(
-            "https://github.com/im-srr/pc-cleaner/releases/download/v0.6.0/pc-cleaner_0.6.0_x64-setup.exe",
+            "https://github.com/im-srr/revive-pc-cleaner/releases/download/v0.6.0/revive-pc-cleaner_0.6.0_x64-setup.exe",
         )
         .expect("project release asset URL should be accepted");
         assert_eq!(ok.0, "github.com");
         assert_eq!(
             ok.1,
-            "/im-srr/pc-cleaner/releases/download/v0.6.0/pc-cleaner_0.6.0_x64-setup.exe"
+            "/im-srr/revive-pc-cleaner/releases/download/v0.6.0/revive-pc-cleaner_0.6.0_x64-setup.exe"
         );
-        assert!(validate_asset_url("https://evil.example/pc-cleaner/releases/download/x.exe").is_err());
-        assert!(validate_asset_url("http://github.com/im-srr/pc-cleaner/releases/download/x.exe").is_err());
-        assert!(validate_asset_url("https://github.com/im-srr/pc-cleaner/releases/download/").is_err());
-        assert!(validate_asset_url("https://github.com/im-srr/pc-cleaner/releases/download/a b").is_err());
-        assert!(validate_asset_url("https://github.com/im-srr/pc-cleaner/releases/download/x.exe\r\n").is_err());
+        assert!(validate_asset_url("https://evil.example/revive-pc-cleaner/releases/download/x.exe").is_err());
+        assert!(validate_asset_url("http://github.com/im-srr/revive-pc-cleaner/releases/download/x.exe").is_err());
+        assert!(validate_asset_url("https://github.com/im-srr/revive-pc-cleaner/releases/download/").is_err());
+        assert!(validate_asset_url("https://github.com/im-srr/revive-pc-cleaner/releases/download/a b").is_err());
+        assert!(validate_asset_url("https://github.com/im-srr/revive-pc-cleaner/releases/download/x.exe\r\n").is_err());
     }
 }

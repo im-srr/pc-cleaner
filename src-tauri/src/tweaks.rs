@@ -596,7 +596,7 @@ fn restore_registry_snapshots(def: &TweakDef, snapshots: &[RegistrySnapshot]) ->
     Ok(())
 }
 
-// ---------- Saved state (%APPDATA%\PC-Cleaner\Tweaks\state.json) ----------
+// ---------- Saved state (%APPDATA%\Revive PC Cleaner\Tweaks\state.json) ----------
 
 pub fn state_path() -> PathBuf {
     app_data_dir().join("Tweaks").join("state.json")

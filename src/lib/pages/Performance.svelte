@@ -93,7 +93,7 @@
 		killTarget = null;
 		if (!proc || killing) return;
 		if (proc.isSystem32) {
-			toasts.warning('Protected process', 'Windows System32 processes cannot be stopped from PC Cleaner.');
+			toasts.warning('Protected process', 'Windows System32 processes cannot be stopped from Revive PC Cleaner.');
 			return;
 		}
 		killing = true;
@@ -349,7 +349,7 @@
 					<span class="right tabular">{formatDiskRate(proc.diskBps)}</span>
 					<span class="right tabular">{formatNetworkRate(proc.networkBps)}</span>
 					<span class="right">
-						<span class="tip-wrap" data-tip={proc.isSystem32 ? 'Windows System32 processes are protected and cannot be stopped from PC Cleaner.' : 'Stop this process'}>
+						<span class="tip-wrap" data-tip={proc.isSystem32 ? 'Windows System32 processes are protected and cannot be stopped from Revive PC Cleaner.' : 'Stop this process'}>
 							<Button variant="ghost" size="sm" icon="cleanup" disabled={killing || proc.isSystem32} onclick={() => (killTarget = proc)}>Stop</Button>
 						</span>
 					</span>

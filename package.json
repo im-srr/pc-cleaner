@@ -1,7 +1,7 @@
 {
-  "name": "pc-cleaner",
-  "version": "0.9.1",
-  "description": "PC Cleaner - System monitor and cleanup utility",
+  "name": "revive-pc-cleaner",
+  "version": "0.10.0",
+  "description": "Revive PC Cleaner - Windows Cleanup & System Monitoring",
   "type": "module",
   "scripts": {
     "dev": "vite",

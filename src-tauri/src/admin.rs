@@ -34,6 +34,41 @@ pub fn is_elevated() -> bool {
 }
 
 #[cfg(windows)]
+pub fn handle_existing_instance(window_title: &str, focus: bool) -> bool {
+    use windows::core::PCWSTR;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        FindWindowW, IsWindowVisible, SetForegroundWindow, ShowWindow, SW_RESTORE, SW_SHOW,
+    };
+
+    let title: Vec<u16> = window_title
+        .encode_utf16()
+        .chain(std::iter::once(0))
+        .collect();
+    unsafe {
+        let Some(hwnd) = FindWindowW(None, PCWSTR::from_raw(title.as_ptr())).ok() else {
+            return false;
+        };
+        if !focus {
+            return true;
+        }
+        let _ = ShowWindow(hwnd, SW_RESTORE);
+        if !IsWindowVisible(hwnd).as_bool() {
+            let _ = ShowWindow(hwnd, SW_SHOW);
+        }
+        if IsWindowVisible(hwnd).as_bool() {
+            let _ = SetForegroundWindow(hwnd);
+            return true;
+        }
+    }
+    false
+}
+
+#[cfg(not(windows))]
+pub fn handle_existing_instance(_window_title: &str, _focus: bool) -> bool {
+    false
+}
+
+#[cfg(windows)]
 pub fn relaunch_elevated_current() -> Result<(), String> {
     use std::mem::size_of;
     use windows::core::PCWSTR;

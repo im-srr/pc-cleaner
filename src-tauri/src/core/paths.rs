@@ -24,14 +24,14 @@ pub fn app_data_dir() -> PathBuf {
     std::env::var_os("APPDATA")
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir)
-        .join("PC-Cleaner")
+        .join("Revive PC Cleaner")
 }
 
 pub fn app_local_dir() -> PathBuf {
     std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir)
-        .join("PC-Cleaner")
+        .join("Revive PC Cleaner")
 }
 
 pub fn local_app_data() -> Option<PathBuf> {
@@ -238,7 +238,7 @@ mod tests {
     #[test]
     fn allowed_root_validation() {
         let root = std::env::temp_dir();
-        let child = root.join("pc-cleaner-test-file");
+        let child = root.join("revive-pc-cleaner-test-file");
         assert!(validate_allowed_target(&child, &root, false).is_ok());
         assert!(validate_allowed_target(&root, &root, false).is_err());
         assert!(validate_allowed_target(&PathBuf::from("C:\\Windows\\win.ini"), &root, false).is_err());

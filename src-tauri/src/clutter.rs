@@ -903,7 +903,7 @@ mod tests {
 
     fn test_temp_dir(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
-            "pc-cleaner-clutter-{tag}-{}",
+            "revive-pc-cleaner-clutter-{tag}-{}",
             uuid::Uuid::new_v4()
         ));
         std::fs::create_dir_all(&dir).unwrap();
@@ -936,7 +936,7 @@ mod tests {
     #[test]
     fn duplicate_category_requires_existing_profile_file() {
         let Some(profile) = user_profile() else { return };
-        let missing = profile.join("pc-cleaner-nonexistent-duplicate-test.bin");
+        let missing = profile.join("revive-pc-cleaner-nonexistent-duplicate-test.bin");
         let item = ClutterDeleteItem {
             path: missing.to_string_lossy().to_string(),
             is_dir: false,

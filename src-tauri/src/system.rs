@@ -271,7 +271,7 @@ impl MonitorService {
         });
         let thread_inner = inner.clone();
         let _ = thread::Builder::new()
-            .name("pc-cleaner-monitor".into())
+            .name("revive-pc-cleaner-monitor".into())
             .spawn(move || monitor_loop(thread_inner));
         Self { inner }
     }
@@ -580,7 +580,7 @@ pub fn process_importance(name: &str, exe: &str, app_name: &str) -> (bool, Strin
         "memory compression" => Some(("Compresses inactive RAM pages to reduce memory pressure.", "important")),
         "taskmgr.exe" => Some(("Windows Task Manager — Windows process and performance monitor.", "important")),
         "searchhost.exe" | "searchapp.exe" => Some(("Windows Search — taskbar search box and search indexing UI.", "important")),
-        "pc-cleaner.exe" => Some(("PC Cleaner — this application.", "important")),
+        "revive-pc-cleaner.exe" | "pc-cleaner.exe" => Some(("Revive PC Cleaner — this application.", "important")),
         "onedrive.exe" => Some(("Microsoft OneDrive — cloud file sync client; optional until you use it.", "optional")),
         "phoneexperiencehost.exe" | "yourphone.exe" => Some(("Phone Link — connects Android/iOS phones to Windows; optional.", "optional")),
         "skypeapp.exe" | "skypebackgroundhost.exe" => Some(("Skype — optional communications app.", "optional")),
@@ -653,7 +653,7 @@ pub fn kill_process(pid: u32, name: &str) -> Result<(), String> {
     };
 
     if pid == 0 || pid == 4 || pid == unsafe { GetCurrentProcessId() } {
-        return Err("Refusing to stop a critical or PC Cleaner's own process.".into());
+        return Err("Refusing to stop a critical or Revive PC Cleaner's own process.".into());
     }
     let handle = unsafe {
         OpenProcess(
@@ -685,7 +685,7 @@ pub fn kill_process(pid: u32, name: &str) -> Result<(), String> {
                 let _ = CloseHandle(handle);
             }
             return Err(
-                "PC Cleaner refuses to stop Windows System32 processes. They are protected because stopping them can crash Windows features or make the system unstable."
+                "Revive PC Cleaner refuses to stop Windows System32 processes. They are protected because stopping them can crash Windows features or make the system unstable."
                     .into(),
             );
         }
@@ -739,6 +739,6 @@ mod tests {
     fn refuses_critical_or_own_pid() {
         assert!(kill_process(0, "system").is_err());
         assert!(kill_process(4, "System").is_err());
-        assert!(kill_process(std::process::id(), "pc-cleaner.exe").is_err());
+        assert!(kill_process(std::process::id(), "revive-pc-cleaner.exe").is_err());
     }
 }

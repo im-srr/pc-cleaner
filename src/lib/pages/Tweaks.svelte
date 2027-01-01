@@ -114,7 +114,7 @@
 		if (item.requiresAdmin && !isAdmin) {
 			toasts.warning(
 				'Administrator rights required',
-				`"${item.title}" needs administrator rights. Restart PC Cleaner as administrator and try again.`,
+				`"${item.title}" needs administrator rights. Restart Revive PC Cleaner as administrator and try again.`,
 			);
 			return false;
 		}
@@ -177,7 +177,7 @@
 		if (!action) return '';
 		switch (action.kind) {
 			case 'apply':
-				return `${action.item.description} Current setting: ${action.item.currentValue}. PC Cleaner saves the current setting first so you can revert later.`;
+				return `${action.item.description} Current setting: ${action.item.currentValue}. Revive PC Cleaner saves the current setting first so you can revert later.`;
 			case 'revert':
 				return `Undo "${action.item.title}" and restore its saved original setting (or the Windows default when no saved state exists). Current setting: ${action.item.currentValue}.`;
 			case 'plan':
@@ -308,7 +308,7 @@
 		<EmptyState
 			icon="zap"
 			title="No tweaks available"
-			description="PC Cleaner could not read the curated tweak list on this system."
+			description="Revive PC Cleaner could not read the curated tweak list on this system."
 		/>
 	</Card>
 {:else}

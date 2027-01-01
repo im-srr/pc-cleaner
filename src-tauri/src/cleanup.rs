@@ -906,7 +906,7 @@ mod tests {
 
     #[test]
     fn locked_file_detection_marks_held_file() {
-        let dir = std::env::temp_dir().join(format!("pc-cleaner-lock-test-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("revive-pc-cleaner-lock-test-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&dir).unwrap();
         let file = dir.join("held.tmp");
         fs::write(&file, b"test").unwrap();

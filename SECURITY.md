@@ -1,27 +1,45 @@
-# Security Policy
+# Security policy
 
-PC Cleaner is a local-only Windows cleanup utility. It has no accounts, telemetry, cloud sync, or background network activity, and its runtime never spawns hidden console helpers (`cmd`, `curl`, `reg`, PowerShell).
+## Reporting vulnerabilities
 
-## Security design (v0.6.0, carrying v0.2.1 hardening forward)
+Report suspected vulnerabilities privately through the repository's [security page](https://github.com/im-srr/revive-pc-cleaner/security). Use GitHub private vulnerability reporting if enabled. Include the affected version, a concise description, reproduction steps and impact. Avoid publishing exploit details or private user data in public issues. We aim to acknowledge reports promptly and fix confirmed issues in a patch release.
 
-- **Local data only:** settings, activity history, Purge Bin, registry backups, tweak saved state and settings exports stay under `%APPDATA%\PC-Cleaner` and `%LOCALAPPDATA%\PC-Cleaner`. Exported settings are written to `%APPDATA%\PC-Cleaner\exports\settings-YYYYMMDD-HHMMSS.json`; imports are restricted to existing `.json` files directly inside that folder (traversal, reparse points, protected roots and >512 KB files rejected, then parsed through `AppSettings::sanitize`).
-- **No background collection:** scans only run when you open a page or press Scan; nothing is scanned, deleted or downloaded at launch. The optional taskbar monitor starts only when enabled in settings and only reads local performance counters.
-- **No hidden child processes:** links/folders open via `ShellExecuteEx`; the fallback manual update check uses native Windows WinHTTP; registry backup/restore uses Win32 registry APIs directly; Store/Appx listing and removal use WinRT `PackageManager` (no PowerShell); startup enumeration/toggling and tweaks use winreg/Win32/power APIs. The only child processes are explicit, visible launches after confirmation: an application's own uninstaller (Applications → Uninstall) and the signed update installer after **Download & install**.
-- **Signed updates:** the Tauri updater plugin downloads `latest.json` and the installer over HTTPS and verifies the installer's **minisign signature** against the public key embedded in `src-tauri/tauri.conf.json` before installation. The private signing key is never stored in the repository and is supplied to CI through the `TAURI_SIGNING_PRIVATE_KEY` / `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` GitHub secrets. The size probe (`probe_update_asset`) only accepts `https://github.com/im-srr/pc-cleaner/releases/download/…` URLs and is triggered only by the manual update check. Nothing checks for or installs updates at startup or in the background.
-- **Taskbar overlay:** drawn in-process by a Rust worker using a Win32 layered window (`UpdateLayeredWindow`), click-through by default, sampling via sysinfo and native PDH counters. No second WebView, no helper process, no injected code or hooks.
-- **Tweaks revert/backups:** every tweak writes its original registry/visual/power value to `%APPDATA%\PC-Cleaner\Tweaks\state.json` before applying; individual Revert and Restore all are confirmed and restore the saved value (or the Windows default when no saved state exists). Admin-required tweaks/power plans re-check actual process elevation server-side.
-- **Startup Manager backups:** registry entries are backed up (native typed JSON snapshot) before removal; Startup folder shortcuts are moved to the Purge Bin instead of deleted, and paths are validated against the allowed Startup roots.
-- **Deletion safety:** cleanup targets must be strictly inside a per-category allowlisted root, with traversal, protected system locations, symlinks/reparse points and excluded folders rejected. Clutter scans are bounded and delete re-validates every path against category roots. Cleaned files/folders move to a manifest-backed Purge Bin first.
-- **Registry safety:** only keys strictly under known Uninstall/Run/App Paths roots can be modified, with a native typed snapshot saved before deletion. Admin-required actions re-check real process elevation server-side.
-- **Store/Appx safety:** only curated allowlisted optional inbox packages can be removed per user (never Start/Search/Photos/Store/Defender/runtime packages); the package name is validated server-side against the allowlist and installed state.
-- **Least privilege:** the app runs as a standard user; it never requests elevation silently and there is no background service, driver or scheduled task.
-- **WebView isolation:** only local bundled assets are loaded under a restrictive CSP; Tauri capabilities are limited to `core:default` plus `updater:default` and `process:default` (needed for the signed update flow and relaunch); no remote content or eval is used.
-- **Network:** the app's own process makes no automatic requests. Manual actions that use the network: the signed update check/download (Tauri updater plugin over HTTPS after a click and dialog confirmation), the fallback WinHTTP HEAD to GitHub when the updater endpoint is unavailable, the installer size HEAD probe, and the "Releases"/data-folder links you click. Microsoft's signed WebView2 runtime is launched with background networking, component updates, sync and domain-reliability disabled (the runtime may still maintain its own connections).
+## Security model
 
-## Reporting a vulnerability
+Revive PC Cleaner performs local cleanup and maintenance operations. It requires no account and collects no telemetry. Settings, activity history, Purge Bin records, registry backups, tweak state and settings exports stay locally under `%APPDATA%\Revive PC Cleaner` and `%LOCALAPPDATA%\Revive PC Cleaner`. Settings imports are restricted to existing `.json` files (≤512 KB) directly inside `%APPDATA%\Revive PC Cleaner\exports`, with traversal/reparse/protected-root checks and full sanitization.
 
-Please report suspected security vulnerabilities privately using GitHub's **Security → Report a vulnerability** (Security Advisories) on this repository rather than opening a public issue with exploit details. Include the version, reproduction steps and impact. We aim to acknowledge reports promptly and fix confirmed issues in a patch release.
+Since v0.9.0 the app does make background GitHub requests for update availability notifications and total release download counts; it is not completely network-free. WebView2 may also have its own network behavior.
 
-## Antivirus false positives
+## Safeguards
 
-Because PC Cleaner is not Authenticode code-signed yet, heuristic scanners can flag unsigned utilities that move files or edit registry keys when you explicitly ask them to. v0.2.1 removed the controllable heuristic triggers and v0.6.0 carries that hardening forward; see the README's **Antivirus & code signing** section. Release installers are signed with a minisign key for the in-app updater (not Authenticode). If an engine flags the app, verify the installer SHA-256 from the GitHub Release, submit the file and detection name to the vendor as a false positive, and prefer running official builds only.
+- **Cleanup roots and protected paths:** cleanup targets must be strictly inside a per-category allowlisted root; traversal, protected Windows/Program Files/AppData roots, symlinks/reparse points and excluded folders are rejected. Scans are bounded and clean commands re-validate every path and admin requirement server-side.
+- **Purge Bin first:** eligible file and folder cleanup moves items into a manifest-backed Purge Bin (`%LOCALAPPDATA%\Revive PC Cleaner\PurgeBin`) before removal; restore, permanent delete and retention pruning are explicit actions. Failed removals stay listed with their error instead of creating orphan payloads.
+- **Registry safety:** only keys strictly under known Uninstall/Run/App Paths roots can be modified, with a native typed JSON snapshot saved under `%APPDATA%\Revive PC Cleaner\Backups\registry` before deletion. Restore uses Win32 registry APIs directly; no `reg.exe`/PowerShell helpers.
+- **Tweaks and startup:** every tweak saves its original registry/visual/power value under `%APPDATA%\Revive PC Cleaner\Tweaks\state.json` before applying, with per-tweak Revert and Restore all. Startup registry entries are backed up as native JSON before removal; Startup shortcuts move to the Purge Bin.
+- **Store/Appx safety:** listing uses native WinRT `PackageManager`; only curated optional inbox packages plus explicitly removable current-user Store/MSIX packages are offered, with a server-side Protected-package guard for Windows shell/runtime components.
+- **Process controls:** System32/SysWOW64, critical and self processes are protected and refused server-side (System32 Stop is disabled in UI). Service-like/important processes show extra caution and recovery guidance.
+- **No hidden child processes:** links/folders open via `ShellExecuteEx`; update checks use native WinHTTP or the Tauri updater plugin; registry, startup, tweaks and Store operations use Win32/WinRT APIs directly; the taskbar overlay is drawn in-process. The only child processes are explicit, visible launches: an application's own uninstaller and the signed updater installer after confirmation.
+- **WebView isolation:** only local bundled assets are loaded under a restrictive CSP; Tauri capabilities are limited to `core:default`, `updater:default` and `process:default`. WebView2 is launched with background networking, component updates, sync and domain reliability disabled (the runtime may still maintain its own connections).
+- **Explicit confirmations:** cleanup, clutter moves, uninstall-related leftover cleanup, registry fixes, tweak apply/revert, startup removal, restore, settings import, process stop and Purge Bin purge ask for confirmation first.
+
+## Privileges and updates
+
+Normal app launches request administrator privileges starting in v0.9.0 using the Windows `runas` verb. Quiet `--startup` launches remain non-elevated so Windows logon is not blocked by UAC. There is no `requireAdministrator` manifest, background service, driver or scheduled task; privileged commands still validate their inputs and elevation server-side.
+
+Since v0.9.0 a background GitHub check runs shortly after launch and every six hours to notify when a newer release exists, and release download totals are cached for ten minutes. Notification only points to Settings → Check for updates; installation is always a separate explicit action.
+
+The updater uses signed artifacts and verifies the installer's minisign signature against the public key embedded in `src-tauri/tauri.conf.json` before installation. Private signing keys stay outside the repository and are supplied to CI through protected `TAURI_SIGNING_PRIVATE_KEY` / `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` secrets. Windows Authenticode signing and the updater's minisign signature are separate mechanisms; the installers are not Authenticode-signed.
+
+## Network access
+
+The app's own process makes these GitHub requests: background release checks and download-count statistics (WinHTTP), the manual signed update check/download, the fallback release check, the update asset size probe (restricted to this repository's release asset URLs), and links you click (Releases, repository, data folder). No cleanup or scan data is sent anywhere.
+
+## Installer verification and antivirus reports
+
+Obtain installers from [official releases](https://github.com/im-srr/revive-pc-cleaner/releases). Verify the published SHA-256 for the precise version and asset. Do not automatically dismiss antivirus detections or disable protection. If a file is flagged, investigate the detection and, where justified, submit it to the antivirus vendor for review. A matching checksum identifies the published artifact but is not a guarantee of safety.
+
+Because Revive PC Cleaner is not Authenticode-signed yet, heuristic scanners can flag unsigned utilities that move files or edit registry keys. The runtime avoids hidden console helpers and only runs explicit visible installers/uninstallers.
+
+## Maintenance note
+
+This policy reflects behavior through v0.10.0. Maintainers should validate it against the current source and release configuration before future security-sensitive changes, particularly private reporting availability and signing status.

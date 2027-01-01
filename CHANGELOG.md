@@ -1,6 +1,18 @@
 # Changelog
 
-All notable changes to PC Cleaner are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
+All notable changes to Revive PC Cleaner are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
+
+## [0.10.0] - 2027-01-01
+
+### Changed
+
+- **Rebranded to Revive PC Cleaner** with tagline **Windows Cleanup & System Monitoring**: new banner and app icon used across the Windows executable, installers, tray, sidebar brand and favicon; updated window title, About dialog, notifications, startup entry name and per-user data folders (`%APPDATA%\Revive PC Cleaner` / `%LOCALAPPDATA%\Revive PC Cleaner`).
+- **GitHub repository slug is now `im-srr/revive-pc-cleaner`:** updater endpoint, release checks, GitHub download statistics, Help/Releases/Star links, package/crate names, identifier and documentation URLs updated.
+- Installed the documentation structure patch: redesigned README with the new banner (fixed mojibake encoding), added `CONTRIBUTING.md`, `docs/USER_GUIDE.md`, `docs/DEVELOPMENT.md`, reconciled `SECURITY.md` and `docs/ARCHITECTURE.md` with current behavior, and expanded `.gitignore` for local handoff/zips/tool folders. `.github/workflows/release.yml` is intentionally kept — it builds and signs official releases.
+
+### Fixed
+
+- **Duplicate app launches:** a second launch now detects and focuses the existing Revive PC Cleaner window before elevation (no extra UAC prompt when the window exists) and exits; the Tauri single-instance plugin is also registered as a fallback and focuses the main window instead of opening a second app. Quiet `--startup` launches exit silently if an instance is already running.
 
 ## [0.9.1] - 2026-12-31
 

@@ -431,7 +431,7 @@ mod tests {
     impl TempDir {
         fn new() -> Self {
             let dir =
-                std::env::temp_dir().join(format!("pc-cleaner-test-{}", Uuid::new_v4()));
+                std::env::temp_dir().join(format!("revive-pc-cleaner-test-{}", Uuid::new_v4()));
             fs::create_dir_all(dir.join("items")).unwrap();
             Self(dir)
         }

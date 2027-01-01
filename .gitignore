@@ -43,6 +43,11 @@ yarn-error.log*
 # Local issues / screenshots
 /issue/
 
+# Local handoff notes and archives
+REVIEW-NOTES.txt
+*.zip
+.commandcode/
+
 # Signing keys / updater secrets (never commit private keys)
 *.key
 *.key.pub

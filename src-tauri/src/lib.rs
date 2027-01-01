@@ -348,7 +348,7 @@ fn taskbar_configure(settings: AppSettings, state: State<'_, AppState>) -> Resul
 }
 
 /// Writes the validated settings to a timestamped JSON file under
-/// `%APPDATA%\PC-Cleaner\exports` and returns its path.
+/// `%APPDATA%\Revive PC Cleaner\exports` and returns its path.
 #[tauri::command]
 fn export_settings() -> Result<String, String> {
     settings::export_settings()
@@ -419,12 +419,12 @@ async fn probe_update_asset(url: String) -> Result<Option<u64>, String> {
 
 #[tauri::command]
 fn open_releases() -> Result<(), String> {
-    admin::shell_open("https://github.com/im-srr/pc-cleaner/releases/latest")
+    admin::shell_open("https://github.com/im-srr/revive-pc-cleaner/releases/latest")
 }
 
 #[tauri::command]
 fn open_repo() -> Result<(), String> {
-    admin::shell_open("https://github.com/im-srr/pc-cleaner")
+    admin::shell_open("https://github.com/im-srr/revive-pc-cleaner")
 }
 
 #[tauri::command]
@@ -693,7 +693,7 @@ pub fn handle_menu_action(action: &str) {
             }
             "help" => {
                 let _ = admin::shell_open(
-                    "https://github.com/im-srr/pc-cleaner/blob/main/README.md",
+                    "https://github.com/im-srr/revive-pc-cleaner/blob/main/README.md",
                 );
             }
             "about" => show_about_dialog(),
@@ -731,10 +731,10 @@ fn show_about_dialog() {
         MessageBoxW, MB_ICONINFORMATION, MB_OK,
     };
     let text = format!(
-        "PC Cleaner v{}\n\nA lightweight native Windows cleanup and monitoring utility for low-end PCs.\n\nBuilt with Tauri, Rust and Svelte.\nGitHub: https://github.com/im-srr/pc-cleaner\n\nMIT License - Copyright (c) Rasel",
+        "Revive PC Cleaner v{}\n\nWindows Cleanup & System Monitoring\n\nA lightweight native Windows cleanup and monitoring utility for low-end PCs.\n\nBuilt with Tauri, Rust and Svelte.\nGitHub: https://github.com/im-srr/revive-pc-cleaner\n\nMIT License - Copyright (c) Rasel",
         env!("CARGO_PKG_VERSION")
     );
-    let title = "About PC Cleaner";
+    let title = "About Revive PC Cleaner";
     let wide_text: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
     let wide_title: Vec<u16> = title.encode_utf16().chain(std::iter::once(0)).collect();
     unsafe {
@@ -751,7 +751,7 @@ fn show_about_dialog() {
 fn show_about_dialog() {}
 
 fn setup_tray(app: &mut tauri::App) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, "open", "Open PC Cleaner", true, None::<&str>)?;
+    let open = MenuItem::with_id(app, "open", "Open Revive PC Cleaner", true, None::<&str>)?;
     let update = MenuItem::with_id(app, "update", "Check for updates", true, None::<&str>)?;
     let help = MenuItem::with_id(app, "help", "Help", true, None::<&str>)?;
     let about = MenuItem::with_id(app, "about", "About", true, None::<&str>)?;
@@ -767,10 +767,10 @@ fn setup_tray(app: &mut tauri::App) -> tauri::Result<()> {
         app,
         &[&open, &update, &help, &about, &separator, &quit],
     )?;
-    let mut builder = TrayIconBuilder::with_id("pc-cleaner-tray")
+    let mut builder = TrayIconBuilder::with_id("revive-pc-cleaner-tray")
         .menu(&menu)
         .show_menu_on_left_click(false)
-        .tooltip("PC Cleaner - taskbar monitor keeps running in the background; right-click for options")
+        .tooltip("Revive PC Cleaner - taskbar monitor keeps running in the background; right-click for options")
         .on_menu_event(|app, event| match event.id.as_ref() {
             "open" => show_main_window(app),
             "update" | "help" | "about" | "quit" => {
@@ -801,12 +801,20 @@ pub fn run() {
     // `--startup` launch stays non-elevated so Windows logon is not blocked by
     // a UAC prompt while the taskbar monitor comes up.
     let is_startup_launch = std::env::args().any(|a| a == "--startup");
+    if admin::handle_existing_instance("Revive PC Cleaner", !is_startup_launch) {
+        return;
+    }
     if !is_startup_launch && !admin::is_elevated() {
         if admin::relaunch_elevated_current().is_ok() {
             return;
         }
     }
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if !args.iter().any(|a| a == "--startup") {
+                show_main_window(app);
+            }
+        }))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .manage(AppState::new())
@@ -897,11 +905,11 @@ pub fn run() {
                             if let Some(latest) = stats.latest.as_deref() {
                                 if updates::should_notify_version(latest) {
                                     let body = format!(
-                                        "PC Cleaner v{latest} is available (you have v{}). Open PC Cleaner → Settings → Check for updates to install it.",
+                                        "Revive PC Cleaner v{latest} is available (you have v{}). Open Revive PC Cleaner → Settings → Check for updates to install it.",
                                         env!("CARGO_PKG_VERSION")
                                     );
                                     if notify::show_balloon_notification(
-                                        "PC Cleaner update available",
+                                        "Revive PC Cleaner update available",
                                         &body,
                                     ) {
                                         updates::mark_notified_version(latest);

@@ -166,7 +166,7 @@
 
 	function askRestore(backup: RegistryBackupInfo) {
 		if (!isAdmin) {
-			toasts.warning('Administrator rights required', 'Restart PC Cleaner as administrator to restore registry backups.');
+			toasts.warning('Administrator rights required', 'Restart Revive PC Cleaner as administrator to restore registry backups.');
 			return;
 		}
 		restoreTarget = backup;

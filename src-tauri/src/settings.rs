@@ -70,7 +70,7 @@ pub fn startup_run_command(exe: &Path) -> String {
     format!("\"{}\" --startup", exe.to_string_lossy())
 }
 
-/// Registers or removes the current executable under HKCU Run so PC Cleaner
+/// Registers or removes the current executable under HKCU Run so Revive PC Cleaner
 /// can optionally start with Windows (`--startup` launches quietly to tray
 /// when the taskbar monitor is enabled).
 pub fn set_launch_at_startup(enabled: bool) -> Result<(), String> {
@@ -78,11 +78,11 @@ pub fn set_launch_at_startup(enabled: bool) -> Result<(), String> {
     use winreg::RegKey;
 
     const RUN_KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-    const VALUE_NAME: &str = "PC Cleaner";
+    const VALUE_NAME: &str = "Revive PC Cleaner";
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
     if enabled {
         let exe = std::env::current_exe()
-            .map_err(|e| format!("Could not locate PC Cleaner executable: {e}"))?;
+            .map_err(|e| format!("Could not locate Revive PC Cleaner executable: {e}"))?;
         let command = startup_run_command(&exe);
         let (key, _) = hkcu
             .create_subkey(RUN_KEY)
@@ -291,8 +291,8 @@ mod tests {
     fn launch_at_startup_defaults_off_and_builds_quoted_command() {
         let settings = AppSettings::default();
         assert!(!settings.launch_at_startup);
-        let command = startup_run_command(Path::new(r"C:\Program Files\PC Cleaner\pc-cleaner.exe"));
-        assert_eq!(command, r#""C:\Program Files\PC Cleaner\pc-cleaner.exe" --startup"#);
+        let command = startup_run_command(Path::new(r"C:\Program Files\Revive PC Cleaner\revive-pc-cleaner.exe"));
+        assert_eq!(command, r#""C:\Program Files\Revive PC Cleaner\revive-pc-cleaner.exe" --startup"#);
     }
 
     #[test]
@@ -343,7 +343,7 @@ mod tests {
 
     #[test]
     fn import_path_validation_requires_exports_location() {
-        let root = std::env::temp_dir().join(format!("pc-cleaner-settings-test-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("revive-pc-cleaner-settings-test-{}", std::process::id()));
         let exports = root.join("exports");
         std::fs::create_dir_all(&exports).unwrap();
         let inside = exports.join("settings-20261225-120000.json");

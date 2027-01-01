@@ -1,4 +1,4 @@
-# Ink & Azur — PC Cleaner Design System
+# Ink & Azur — Revive PC Cleaner Design System
 
 The visual language is derived from the owner's reference (deep-blue atmosphere, left icon rail, hero visual, stacked translucent actions) and re-expressed as a current product system: surface-first hierarchy, crisp variable type, bento composition, restrained luminosity, purposeful interactive motion. Tokens are implemented in `src/styles/tokens.css`; base rules in `src/styles/base.css`.
 

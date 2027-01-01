@@ -2,6 +2,7 @@
 	import { onMount, tick } from 'svelte';
 	import { listen } from '@tauri-apps/api/event';
 	import Icon from './lib/ui/Icon.svelte';
+	import reviveIcon from './assets/revive-icon.png';
 	import ProgressBar from './lib/ui/ProgressBar.svelte';
 	import ToastStack from './lib/ui/ToastStack.svelte';
 	import { settings } from './lib/stores/settings.svelte';
@@ -155,11 +156,11 @@
 	<aside class="sidebar">
 		<div class="brand">
 			<span class="brand-mark">
-				<Icon name="spark" size={18} stroke={2} />
+				<img src={reviveIcon} alt="" aria-hidden="true" />
 			</span>
 			<div class="brand-text">
-				<span class="brand-name">PC Cleaner</span>
-				<span class="brand-sub">Windows utility</span>
+				<span class="brand-name">Revive PC Cleaner</span>
+				<span class="brand-sub">Windows Cleanup &amp; System Monitoring</span>
 			</div>
 		</div>
 
@@ -192,7 +193,7 @@
 				<span class={`dot${isAdmin ? ' admin' : ''}`}></span>
 				<span>{isAdmin ? 'Administrator' : 'Standard user'}</span>
 			</div>
-			<span class="foot-downloads" title="Total downloads of PC Cleaner GitHub releases">
+			<span class="foot-downloads" title="Total downloads of Revive PC Cleaner GitHub releases">
 				<Icon name="download" size={12} />
 				<span>{downloads !== null ? downloads.toLocaleString() : '—'}</span>
 			</span>
@@ -239,7 +240,7 @@
 			{:else}
 				<div class="boot">
 					<span class="spinner"></span>
-					<span>Starting PC Cleaner…</span>
+					<span>Starting Revive PC Cleaner…</span>
 				</div>
 			{/if}
 		</main>
@@ -269,7 +270,7 @@
 				<button
 					type="button"
 					class="star-btn"
-					title="Open the PC Cleaner GitHub repository and give it a star"
+					title="Open the Revive PC Cleaner GitHub repository and give it a star"
 					onclick={() => openRepo().catch((e) => toasts.error('Could not open GitHub', String(e)))}
 				>
 					<svg class="gh-mark" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
@@ -318,10 +319,16 @@
 		width: 32px;
 		height: 32px;
 		border-radius: 10px;
-		background: linear-gradient(145deg, var(--accent), var(--accent-strong));
-		color: var(--on-accent);
+		overflow: hidden;
 		flex-shrink: 0;
-		box-shadow: 0 4px 12px rgba(90, 167, 255, 0.25);
+		box-shadow: 0 4px 12px rgba(92, 76, 255, 0.28);
+	}
+
+	.brand-mark img {
+		width: 100%;
+		height: 100%;
+		display: block;
+		object-fit: contain;
 	}
 
 	.brand-text {
@@ -339,10 +346,11 @@
 	}
 
 	.brand-sub {
-		font-size: var(--text-caption);
+		font-size: 10px;
 		color: var(--text-3);
-		line-height: 15px;
-		white-space: nowrap;
+		line-height: 13px;
+		white-space: normal;
+		overflow-wrap: anywhere;
 	}
 
 	.nav {

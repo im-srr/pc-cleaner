@@ -147,7 +147,7 @@ pub fn uninstall(hive_name: &str, key_path: &str) -> Result<String, String> {
         return Err("This application did not register an uninstaller".into());
     }
     if hive_name == "HKLM" && !admin::is_elevated() {
-        return Err("Administrator rights required to uninstall this application. Restart PC Cleaner as administrator.".into());
+        return Err("Administrator rights required to uninstall this application. Restart Revive PC Cleaner as administrator.".into());
     }
     let expanded = expand_env_vars(command.trim());
     let (program, args) = split_command(&expanded)

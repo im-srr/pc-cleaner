@@ -1,8 +1,9 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "pc-cleaner",
-  "version": "0.9.1",
-  "identifier": "com.rasel.pc-cleaner",
+  "productName": "Revive PC Cleaner",
+  "mainBinaryName": "revive-pc-cleaner",
+  "version": "0.10.0",
+  "identifier": "com.rasel.revive-pc-cleaner",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:8080",
@@ -12,7 +13,7 @@
   "app": {
     "windows": [
       {
-        "title": "pc-cleaner",
+        "title": "Revive PC Cleaner",
         "width": 1080,
         "height": 700,
         "minWidth": 940,
@@ -34,9 +35,9 @@
     "publisher": "Rasel",
     "copyright": "Copyright (c) 2026 Rasel",
     "category": "Utility",
-    "shortDescription": "PC Cleaner - system monitor and cleanup utility",
-    "longDescription": "PC Cleaner is a lightweight native Windows utility for low-end PCs that finds and cleans junk files, leftover folders and broken registry entries, with a restorable Purge Bin.",
-    "homepage": "https://github.com/im-srr/pc-cleaner",
+    "shortDescription": "Revive PC Cleaner - Windows Cleanup & System Monitoring",
+    "longDescription": "Revive PC Cleaner is a lightweight native Windows cleanup and system monitoring utility for low-end PCs that finds and cleans junk files, leftover folders and broken registry entries, with a restorable Purge Bin and live taskbar monitor.",
+    "homepage": "https://github.com/im-srr/revive-pc-cleaner",
     "license": "MIT",
     "icon": [
       "icons/32x32.png",
@@ -58,7 +59,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDI5RERCMjkyNkU2MEQ3QUUKUldTdTEyQnVrckxkS1ZFWEpDekxxUlJWZ1dHOXVsTWJsN3J6Um9Vc3g5SGl0amQ4U3poRUJmNE0K",
       "endpoints": [
-        "https://github.com/im-srr/pc-cleaner/releases/latest/download/latest.json"
+        "https://github.com/im-srr/revive-pc-cleaner/releases/latest/download/latest.json"
       ]
     }
   }

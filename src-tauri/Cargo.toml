@@ -1,13 +1,13 @@
 [package]
-name = "pc-cleaner"
-version = "0.9.1"
-description = "PC Cleaner - System monitor and cleanup utility"
+name = "revive-pc-cleaner"
+version = "0.10.0"
+description = "Revive PC Cleaner - Windows Cleanup & System Monitoring"
 authors = ["Rasel"]
 license = "MIT"
 edition = "2021"
 
 [lib]
-name = "pc_cleaner_lib"
+name = "revive_pc_cleaner_lib"
 crate-type = ["rlib"]
 
 [build-dependencies]
@@ -18,6 +18,7 @@ tauri = { version = "2", features = ["tray-icon", "image-png"] }
 tauri-plugin-log = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
+tauri-plugin-single-instance = "2"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 log = "0.4"

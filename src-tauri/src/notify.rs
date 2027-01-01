@@ -21,7 +21,7 @@ pub fn show_balloon_notification(title: &str, body: &str) -> bool {
 
     unsafe {
         let class = wide("STATIC");
-        let window_title = wide("PC Cleaner");
+        let window_title = wide("Revive PC Cleaner");
         let Ok(hwnd) = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             PCWSTR::from_raw(class.as_ptr()),
@@ -46,7 +46,7 @@ pub fn show_balloon_notification(title: &str, body: &str) -> bool {
         data.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
         data.uCallbackMessage = 0x8001;
         data.hIcon = icon;
-        copy_into(&mut data.szTip, "PC Cleaner update notification");
+        copy_into(&mut data.szTip, "Revive PC Cleaner update notification");
         if !Shell_NotifyIconW(NIM_ADD, &data).as_bool() {
             let _ = DestroyWindow(hwnd);
             return false;
